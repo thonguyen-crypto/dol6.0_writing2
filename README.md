@@ -67,6 +67,8 @@ pnpm check:lesson && pnpm lint && pnpm test && pnpm build
 
 ## Lệch so với slide gốc và lý do
 
+- **Đầu mỗi slide (28/11):** chỉ giữ thẻ số chặng + tên chặng. Bỏ thẻ LÝ THUYẾT / THỰC HÀNH, nhãn “· phần x/y” của trang nhiều phần và dòng tiếng Việt nhỏ cùng hàng (cả bản máy tính lẫn điện thoại; sửa trong `src/kit/shell/LessonPlayer.tsx` và `PartHead`). Câu `vi` vẫn giữ trong `meta.ts` làm ghi chú.
+
 - **Gộp slide nhân bản thành 1 màn nhiều build**; bỏ 5 slide chia chặng (3, 10, 34, 42, 62), slide agenda (2) gộp vào bìa.
 - **Revision (4, 5) gộp thành 1 trang 2 phần; slide 9 (TR, CC) thành build cuối của 1.2** để cây 4 tiêu chí giữ nguyên hình dạng giữa các trang.
 - **1.2: HS không gõ câu**, GV hỏi miệng (đã chốt).

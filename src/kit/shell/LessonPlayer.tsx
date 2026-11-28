@@ -366,10 +366,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
               <div className="ph-head">
                 <div className="ph-chips">
                   <span className="ph-chip"><span className="num">{step.stage}</span>{step.head.chip || stage?.name}</span>
-                  {step.kind === 'theory' && <span className="tag" style={{ background: '#eef2fb', color: '#3c62b8' }}>LÝ THUYẾT</span>}
-                  {step.kind === 'activity' && <span className="tag" style={{ background: '#fdf1f1', color: '#b0262e' }}>THỰC HÀNH</span>}
                 </div>
-                {step.head.vi && <p className="vi ph-vi">{step.head.vi}</p>}
                 <h1 className="ph-h1">{step.head.pre} {step.head.key && <span className="hl">{step.head.key}</span>}</h1>
               </div>
             )}
@@ -615,9 +612,6 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="enter" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px 0 3px', borderRadius: 999, background: '#fdf1f1' }}><span className="num" style={{ width: 20, height: 20, fontSize: 11 }}>{step.stage}</span><span style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: '#b0262e' }}>{step.head.chip || stage?.name}</span></span>
-                  {step.kind === 'theory' && <span className="tag" style={{ background: '#eef2fb', color: '#3c62b8', fontSize: 11.5 }}>LÝ THUYẾT</span>}
-                  {step.kind === 'activity' && <span className="tag" style={{ background: '#fdf1f1', color: '#b0262e', fontSize: 11.5 }}>THỰC HÀNH</span>}
-                  {step.head.vi && <span className="vi" style={{ fontSize: 15 }}>{step.head.vi}</span>}
                 </div>
                 <h1 className="enter d1" style={{ margin: '8px 0 0', fontSize: 34, lineHeight: 1.2, fontWeight: 800, color: '#3b3d54', letterSpacing: '-.01em' }}>{step.head.pre} {step.head.key && <span className="hl">{step.head.key}</span>}</h1>
               </div>

@@ -43,9 +43,6 @@ export const PartHead: React.FC<{ props: SlideProps; part: Part; idx: number; to
     <div className="w6h" key={idx}>
       <div className="w6h-row enter">
         <span className="w6h-chip"><span className="num">{props.step.stage}</span>{props.step.head?.chip || stage?.name}</span>
-        <span className={`tag w6h-tag ${part.kind}`}>{part.kind === 'theory' ? 'LÝ THUYẾT' : 'THỰC HÀNH'}</span>
-        <span className="w6h-part">{props.step.name} · phần {idx + 1}/{total}</span>
-        {part.vi && <span className="vi w6h-vi">{part.vi}</span>}
       </div>
       <h1 className="w6h-h1 enter d1">{part.pre} <span className="hl">{part.key}</span></h1>
     </div>
