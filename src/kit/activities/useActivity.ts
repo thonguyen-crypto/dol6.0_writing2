@@ -74,7 +74,8 @@ export function useActivity(stepKey: string, partId = 'all') {
 /** Draft kept in this browser (survives reload). */
 export function useDraft<T>(key: string, initial: T): [T, (next: T | ((prev: T) => T)) => void, () => void] {
   const room = useClassroom();
-  const storageKey = `dol-draft:${room.lesson.id}:${room.demo ? 'demo' : room.student?.id || 'anon'}:${key}`;
+  // Drafts belong to one class: the class code is part of the key, so a new class (or the teacher's preview in it) starts empty.
+  const storageKey = `dol-draft:${room.lesson.id}:${room.classCode || '-'}:${room.demo ? 'demo' : room.student?.id || 'anon'}:${key}`;
   const read = (): T => {
     try {
       const raw = localStorage.getItem(storageKey);
