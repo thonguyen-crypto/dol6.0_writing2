@@ -109,7 +109,8 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   const [spot, setSpot] = useState({ x: 720, y: 405 });
   // Present annotations, kept per step: pen / highlighter strokes and text boxes (Chữ). Tẩy removes one mark at a time.
   const [ink, setInk] = useState<Mark[]>([]);
-  const [drawing, setDrawing] = useState<{ kind: 'pen' | 'hl'; d: string } | null>(null);
+  const [drawing, setDrawing] = useState<{ kind: 'pen' | 'hl'; d: string; c?: string } | null>(null);
+  const [hlColor, setHlColor] = useState(HL_COLORS[0].c); // Dạ quang: colour of new strokes
   const [editing, setEditing] = useState<{ id: number; x: number; y: number; text: string; size: number } | null>(null);
   const [textSize, setTextSize] = useState(34); // Chữ: size of new boxes; changing it while a box is open resizes that box
   const [erasing, setErasing] = useState(false);
@@ -125,7 +126,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   const commitText = (t: { id: number; x: number; y: number; text: string; size: number }, stepKey: string) => {
     setInk((k) => {
       const rest = k.filter((m) => m.id !== t.id);
-      return t.text.trim() ? [...rest, { id: t.id, step: stepKey, kind: 'text', x: t.x, y: t.y, text: t.text.trim(), size: t.size }] : rest;
+      return t.text.trim() ? [...rest, { id: t.id, step: stepKey, kind: 'text', x: t.x, y: t.y, text: t.text.replace(/^\s*\n|\n\s*$/g, '').replace(/\s+$/, ''), size: t.size }] : rest;
     });
     setEditing((cur) => (cur && cur.id === t.id ? null : cur));
   };
@@ -260,6 +261,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
       else if (isT && present && (e.key === 'h' || e.key === 'H')) setTool((t) => (t === 'hl' ? 'none' : 'hl'));
       else if (isT && present && (e.key === 't' || e.key === 'T')) setTool((t) => (t === 'text' ? 'none' : 'text'));
       else if (isT && present && tool === 'text' && (e.key === '[' || e.key === ']')) bumpSize(e.key === '[' ? -1 : 1);
+      else if (isT && present && tool === 'hl' && /^[1-5]$/.test(e.key)) setHlColor(HL_COLORS[Number(e.key) - 1].c);
       else if (isT && present && (e.key === 'e' || e.key === 'E')) setTool((t) => (t === 'erase' ? 'none' : 'erase'));
     };
     window.addEventListener('keydown', onKey);
@@ -478,7 +480,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
       }}
       onMouseUp={() => {
         setErasing(false);
-        if (drawing) { const id = markId.current++; setInk((k) => [...k, { id, step: step.key, kind: drawing.kind, d: drawing.d }]); setDrawing(null); }
+        if (drawing) { const id = markId.current++; setInk((k) => [...k, { id, step: step.key, kind: drawing.kind, d: drawing.d, ...(drawing.c ? { c: drawing.c } : {}) }]); setDrawing(null); }
       }}>
 
       {/* ---------------- top bar ---------------- */}
@@ -713,6 +715,14 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
               {PRESENT_TOOLS.map((t) => (
                 <React.Fragment key={t.id}>
                   <button className={tool === t.id ? 'on' : ''} title={`${t.label} (${t.key})`} aria-pressed={tool === t.id} onClick={() => setTool(tool === t.id ? 'none' : t.id)}><Icon name={t.icon} size={16} />{t.label}</button>
+                  {t.id === 'hl' && tool === 'hl' && (
+                    <span className="phl" role="group" aria-label="Màu dạ quang">
+                      {HL_COLORS.map((h, i) => (
+                        <button key={h.c} className={hlColor === h.c ? 'on' : ''} title={`${h.label} (${i + 1})`} aria-label={`Dạ quang ${h.label}`} aria-pressed={hlColor === h.c}
+                          onClick={() => setHlColor(h.c)}><i style={{ background: h.c }} /></button>
+                      ))}
+                    </span>
+                  )}
                   {t.id === 'text' && tool === 'text' && (
                     <span className="psize" role="group" aria-label="Cỡ chữ ghi chú">
                       <button aria-label="Chữ nhỏ hơn" title="Nhỏ hơn ( [ )" disabled={textSize <= TEXT_SIZES[0]} onMouseDown={(e) => e.preventDefault()} onClick={() => bumpSize(-1)}>A−</button>
@@ -732,7 +742,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
           <svg className={`pink t-${tool}`} style={{ position: 'absolute', left: 0, top: 45, zIndex: 47, pointerEvents: tool === 'pen' || tool === 'hl' || tool === 'text' || tool === 'erase' ? 'auto' : 'none' }} width={W} height={810} viewBox={`0 0 ${W} 810`} aria-hidden="true"
             onMouseDown={(e) => {
               const p = point(e);
-              if (tool === 'pen' || tool === 'hl') setDrawing({ kind: tool, d: `M${p.x.toFixed(1)} ${p.y.toFixed(1)}` });
+              if (tool === 'pen' || tool === 'hl') setDrawing({ kind: tool, d: `M${p.x.toFixed(1)} ${p.y.toFixed(1)}`, ...(tool === 'hl' ? { c: hlColor } : {}) });
               else if (tool === 'erase') setErasing(true);
               else if (tool === 'text') {
                 e.preventDefault();
@@ -742,7 +752,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
             }}>
             {[...ink.filter((m) => m.step === step.key && m.kind !== 'text'), ...(drawing ? [{ id: 0, step: step.key, ...drawing }] : [])].map((m) => m.kind === 'text' ? null : (
               <g key={m.id}>
-                <path d={m.d} fill="none" stroke={m.kind === 'hl' ? '#ffe14d' : '#e9505a'} strokeOpacity={m.kind === 'hl' ? 0.45 : 1} strokeWidth={m.kind === 'hl' ? 26 : 5} strokeLinecap="round" strokeLinejoin="round" style={m.kind === 'hl' ? { mixBlendMode: 'multiply' } : undefined} />
+                <path d={m.d} fill="none" stroke={m.kind === 'hl' ? (m.c || HL_COLORS[0].c) : '#e9505a'} strokeOpacity={m.kind === 'hl' ? 0.45 : 1} strokeWidth={m.kind === 'hl' ? 26 : 5} strokeLinecap="round" strokeLinejoin="round" style={m.kind === 'hl' ? { mixBlendMode: 'multiply' } : undefined} />
                 {tool === 'erase' && m.id > 0 && <path d={m.d} fill="none" stroke="transparent" strokeWidth={m.kind === 'hl' ? 30 : 22} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke"
                   onMouseDown={(e) => { e.stopPropagation(); setErasing(true); eraseMark(m.id); }} onMouseEnter={(e) => { if (erasing && e.buttons & 1) eraseMark(m.id); }} />}
               </g>
@@ -758,11 +768,12 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
                 onMouseEnter={(e) => { if (tool === 'erase' && erasing && e.buttons & 1) eraseMark(m.id); }}>{m.text}</div>
             ))}
             {editing && (
-              <input className="ptext ptext-in" autoFocus value={editing.text} placeholder="Gõ chữ…" aria-label="Gõ chữ lên slide"
-                style={{ left: editing.x, top: editing.y, fontSize: editing.size, width: `${Math.max(4, editing.text.length + 1.5)}ch` }}
+              <textarea className="ptext ptext-in" autoFocus value={editing.text} placeholder="Gõ chữ…" aria-label="Gõ chữ lên slide (Enter xuống dòng, Esc xong)"
+                rows={Math.max(1, editing.text.split('\n').length)} spellCheck={false}
+                style={{ left: editing.x, top: editing.y, fontSize: editing.size, width: `${Math.max(4, ...editing.text.split('\n').map((l) => l.length + 1.5))}ch` }}
                 onChange={(e) => setEditing({ ...editing, text: e.target.value })}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); commitText(editing, step.key); }
+                  if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); commitText(editing, step.key); }
                   else if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+' || e.key === '-')) { e.preventDefault(); bumpSize(e.key === '-' ? -1 : 1); }
                 }}
                 onBlur={() => commitText(editing, step.key)} />
@@ -811,7 +822,15 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
 type Tool = 'none' | 'spot' | 'pen' | 'hl' | 'text' | 'erase';
 type TextMark = { id: number; step: string; kind: 'text'; x: number; y: number; text: string; size: number };
 const TEXT_SIZES = [20, 26, 34, 44, 56, 72];
-type Mark = { id: number; step: string; kind: 'pen' | 'hl'; d: string } | TextMark;
+type Mark = { id: number; step: string; kind: 'pen' | 'hl'; d: string; c?: string } | TextMark;
+/** Dạ quang colours: the teacher picks one in the toolbar (keys 1–5 while Dạ quang is on). */
+const HL_COLORS: { c: string; label: string }[] = [
+  { c: '#ffe14d', label: 'Vàng' },
+  { c: '#7ee08f', label: 'Xanh lá' },
+  { c: '#7cc6ff', label: 'Xanh dương' },
+  { c: '#ff9fcf', label: 'Hồng' },
+  { c: '#ffb15c', label: 'Cam' },
+];
 const PRESENT_TOOLS: { id: Exclude<Tool, 'none'>; label: string; key: string; icon: string }[] = [
   { id: 'spot', label: 'Spotlight', key: 'S', icon: 'spot' },
   { id: 'pen', label: 'Bút', key: 'P', icon: 'pen' },

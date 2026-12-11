@@ -59,6 +59,6 @@ Cột **Điểm**: điểm của lần mới nhất, hoặc “n phần” với
 | Tạm khóa | màn “Cả lớp cùng nghe giảng”. Server từ chối nộp bài (423), nháp vẫn giữ |
 | Mở đáp án | activity hiện đáp án và giải thích, Đếm trả lời tô xanh đáp án đúng |
 | Gọi tên ngẫu nhiên | chỉ trên máy GV |
-| Present | chỉ trên máy GV: toàn màn hình, Spotlight, Bút vẽ (nét vẽ theo từng bước) |
+| Present | chỉ trên máy GV: toàn màn hình, Spotlight, Bút, Dạ quang (5 màu, phím 1–5), Chữ (Enter xuống dòng; Esc, Ctrl+Enter hoặc bấm ra ngoài là xong), Tẩy; ghi chú giữ theo từng bước |
 
 “Xem như học sinh” và mọi thao tác GV làm trên activity đều là **xem thử**: không lưu, không ảnh hưởng số liệu lớp.
