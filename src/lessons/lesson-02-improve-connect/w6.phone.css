@@ -215,3 +215,9 @@
 .phone .w6 .w6hg2-art svg{max-height:120px}
 .phone .w6 .w6hg2-line{font-size:var(--w6-s)}
 .phone .w6 .w6hg2-line{font-size:var(--w6-s)}
+
+/* phone: the page scrolls, boxes grow with their content */
+.phone .w6 .w6-scroll{overflow:visible;max-height:none}
+.phone .w6 .w6-more{display:none}
+.phone .w6 .w6-ai-l.w6-scroll{margin:0;padding:0}
+.phone .w6 .w6gl.w6-scroll,.phone .w6 .w6pw-r.w6-scroll{margin:0;padding:0}

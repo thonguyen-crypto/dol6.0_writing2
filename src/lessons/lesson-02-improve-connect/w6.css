@@ -1484,3 +1484,24 @@
 .w6 .w6hg2-line .w6sl-btn{text-indent:0}
 .w6 .w6hg2-line:last-child .w6sl-menu{top:auto;bottom:calc(100% + 8px)}
 .w6 .w6hg2-line .w6sl-menu{display:grid;grid-template-columns:1fr 1fr;min-width:320px;left:0;transform:none}
+
+/* long content scrolls inside the slide: AI writing columns + feedback panel (added 17/12) */
+.w6 .w6-ai{flex:0 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
+.w6 .w6-ai-l{min-height:0}
+.w6 .w6-ai-r{min-height:0;display:flex;flex-direction:column}
+.w6 .w6-ai-r > .w6-panel{min-height:0;max-height:100%}
+.w6 .w6-scroll > *{flex-shrink:0}
+.w6 .w6-scroll{position:relative;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c3c2cc transparent}
+.w6 .w6-ai-l.w6-scroll{padding:4px 8px 4px 4px;margin:-4px -8px -4px -4px}
+.w6 .w6-scroll::-webkit-scrollbar{width:10px}
+.w6 .w6-scroll::-webkit-scrollbar-thumb{background:#c3c2cc;border-radius:8px;border:2px solid #fff}
+.w6 .w6-scroll::-webkit-scrollbar-track{background:transparent}
+.w6 .w6-more{position:sticky;bottom:0;align-self:center;flex:none;margin:6px auto 0;padding:6px 16px;border-radius:999px;border:1.5px solid var(--redb);background:#fff;color:var(--redd);font:inherit;font-size:var(--w6-ui);font-weight:800;cursor:pointer;box-shadow:0 -10px 18px 6px #fff,0 6px 14px -8px rgba(40,42,60,.45);z-index:2}
+.w6 .w6-more:hover{background:var(--redl)}
+.w6 .w6-ai-l .w6-more{align-self:flex-end;margin-right:6px}
+.w6 .w6gl.w6-scroll{flex:0 1 auto;min-height:0;padding:4px 8px 4px 4px;margin:-4px -8px -4px -4px}
+.w6 .w6pw{flex:0 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
+.w6 .w6pw > .w6pw-ol{align-self:start}
+.w6 .w6pw-r.w6-scroll{min-height:0;padding:4px 8px 4px 4px;margin:-4px -8px -4px -4px}
+/* 3.2: cards not reached yet take no room, so the left column is never pushed under the footer (17/12) */
+.w6 .w6lf-card.w6-hide{display:none}

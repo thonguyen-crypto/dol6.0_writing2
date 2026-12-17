@@ -11,7 +11,7 @@ import {
   gapOk, type TypeSet, type VGroup,
 } from '../logic';
 import { EFFECT_ICON } from './Viz';
-import { FbRows, Frame, GradedList, Parts, Segs, SubmitBar, Verdict, useAiSet, useBurst, type Part } from '../runtime';
+import { FbRows, Frame, GradedList, Parts, ScrollBox, Segs, SubmitBar, Verdict, useAiSet, useBurst, type Part } from '../runtime';
 
 /* ---- circles chain (4.1, 4.4) -------------------------------------------------------------- */
 type Node = string;
@@ -528,7 +528,7 @@ const ParaScreen: React.FC<{ props: SlideProps; idx: number }> = ({ props, idx }
           <div className="w6ol-row"><b>Expand</b><span><Verbs text={w.outline.expand} /></span></div>
           <div className="w6ol-row"><b>Example</b><span><Verbs text={w.outline.example} /></span></div>
         </div>
-        <div className="w6pw-r">
+        <ScrollBox className="w6pw-r">
           <textarea className="ta w6pw-in" rows={s.graded ? 5 : 9} value={txt} placeholder={w.placeholder} disabled={s.act.locked || s.act.paused}
             onChange={(e) => setTxt(e.target.value)} aria-label={w.prompt} />
           {s.graded && r && (
@@ -538,7 +538,7 @@ const ParaScreen: React.FC<{ props: SlideProps; idx: number }> = ({ props, idx }
             </div>
           )}
           {s.showModels && <div className="w6-model w6pw-model">✓ Đoạn tham khảo: {w.models[0]}</div>}
-        </div>
+        </ScrollBox>
       </div>
     </Frame>
   );

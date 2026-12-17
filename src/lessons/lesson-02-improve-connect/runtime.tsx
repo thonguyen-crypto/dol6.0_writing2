@@ -145,6 +145,29 @@ export function useOpenSlot(): [string | null, (id: string | null) => void] {
   return [open, setOpen];
 }
 
+/* ---- a box whose long content scrolls inside the slide (never runs under the footer) ----------------
+   Shows a visible scrollbar and a "↓ Xem thêm" button while there is more to read below. */
+export const ScrollBox: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current; if (!el) return undefined;
+    const check = () => setMore(el.scrollHeight - el.clientHeight - el.scrollTop > 6);
+    check();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    ro?.observe(el); if (el.firstElementChild) ro?.observe(el.firstElementChild);
+    el.addEventListener('scroll', check, { passive: true });
+    const mo = new MutationObserver(check); mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { ro?.disconnect(); mo.disconnect(); el.removeEventListener('scroll', check); };
+  }, []);
+  return (
+    <div ref={ref} className={`w6-scroll ${className}`}>
+      {children}
+      {more && <button type="button" className="w6-more" onClick={() => ref.current?.scrollBy({ top: ref.current.clientHeight * 0.7, behavior: 'smooth' })}>↓ Xem thêm</button>}
+    </div>
+  );
+};
+
 /* ---- AI writing: grade a set of items in one submission ------------------------------------ */
 export interface AiItem { id: string; label: string; prompt: string; context: string; answer: string; models: string[]; check: string }
 export function useAiSet(props: SlideProps, items: AiItem[], burst: () => void) {
@@ -203,7 +226,7 @@ export const GradedList: React.FC<{ s: ReturnType<typeof useAiSet>; rows: Graded
   const [sel, setSel] = useState<string | null>(null);
   const cur = sel && rows.some((r) => r.id === sel) ? sel : firstBad;
   return (
-    <div className="w6gl">
+    <ScrollBox className="w6gl">
       {rows.map((r) => {
         const l = s.byLine.get(r.id);
         const on = r.id === cur;
@@ -220,7 +243,7 @@ export const GradedList: React.FC<{ s: ReturnType<typeof useAiSet>; rows: Graded
           </div>
         );
       })}
-    </div>
+    </ScrollBox>
   );
 };
 export const Verdict: React.FC<{ ok?: boolean }> = ({ ok }) => <span className={`w6-vd ${ok ? 'ok' : 'try'}`}>{ok ? '✓ Đạt' : '! Chưa đạt'}</span>;
