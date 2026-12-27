@@ -77,6 +77,8 @@ export interface StepMeta {
   /** Small practice that branches off the step before it: no page number of its own
       (code = parent code + a, b…), drawn as a branch under that step in the lesson map. */
   sub?: boolean;
+  /** Builds a student sees on this step (default: all). E.g. 1 = only the part students work on; the rest is teacher screens. */
+  studentBuilds?: number;
 }
 
 export interface LessonMeta {
@@ -88,6 +90,8 @@ export interface LessonMeta {
   outcomes?: string[];
   stages: StageMeta[];
   steps: StepMeta[];
+  /** Student view keeps only the exercise steps (kind 'activity'); cover, dividers and theory stay in teacher view. */
+  studentActivitiesOnly?: boolean;
 }
 
 /* ---- Classroom data ---------------------------------------------------- */

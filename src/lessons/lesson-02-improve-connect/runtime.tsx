@@ -70,10 +70,13 @@ export const Frame: React.FC<{ props: SlideProps; children: React.ReactNode; bar
   const seg = useContext(SegCtx);
   const { step } = props;
   const build = seg ? seg.build : props.build;
-  const n = Math.max(1, seg ? seg.builds : step.builds || 1);
+  const isT = props.view === 'teacher';
+  const n = Math.max(1, seg ? seg.builds : (!isT && step.studentBuilds) || step.builds || 1);
   const code = room.codes?.[step.key];
   const last = build >= n - 1;
-  const end = last && room.lesson.steps[room.lesson.steps.length - 1]?.key === step.key;
+  // Students of an activities-only lesson: the end is the last exercise, not the lesson's last slide.
+  const mine = isT || !room.lesson.studentActivitiesOnly ? room.lesson.steps : room.lesson.steps.filter((s) => s.kind === 'activity' && !s.teacherOnly);
+  const end = last && mine[mine.length - 1]?.key === step.key;
   return (
     <div className={`w6 w6-s-${step.key} ${className}`} data-w6={step.key}>
       <div className="w6-main">{children}{fx}</div>

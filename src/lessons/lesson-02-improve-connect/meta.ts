@@ -78,7 +78,7 @@ const steps: StepMeta[] = [
       { title: 'Đáp án cần chốt', text: '(1) particularly children · obesity and heart disease → add examples. (2) students · knowledge and skills → use specific nouns. (3) who do not have a college degree → add relative clauses. (4) valuable · easily → add adj (for noun), add adv (for verb).' },
       { title: 'Lưu ý', text: 'Các lựa chọn sai do DOL soạn để HS nhận ra lỗi hay gặp: vẫn dùng từ chung chung (everyone, stuff, many things), which cho người, mệnh đề quan hệ không thêm ý, nhầm easy / easily.' },
     ] },
-  { key: 'paraimprove', kind: 'activity', stage: 2, name: 'Extra practice: improve a paragraph', short: 'Extra practice', builds: 6,
+  { key: 'paraimprove', kind: 'activity', stage: 2, name: 'Extra practice: improve a paragraph', short: 'Extra practice', builds: 6, studentBuilds: 5,
     head: H('Improve a sentence', 'Extra practice:', 'improve a paragraph', 'Sửa từng câu [1]–[5], rồi xem cả đoạn'),
     tracking: { parts: [{ id: 'all', label: '5 câu' }], grading: 'auto', maxAttempts: 2 },
     notes: [
@@ -103,7 +103,7 @@ const steps: StepMeta[] = [
       { title: 'Cách triển khai', text: 'Giới thiệu outline: Idea = ý chung, tổng quát; Expand = câu cụ thể hơn để làm rõ idea; Example = ví dụ cụ thể nhất để chứng minh. (Làm sao ra được flow như vậy thì buổi sau, buổi “siêu tư duy”; hôm nay quan tâm cách nối câu.) Build 1: Expand → This is because / The reason for this is that / In fact. Build 2: Example → For example / For instance / By way of illustration. Build 3: các mũi tên ⇒ trong flow là quan hệ nhân → quả → As a result / Therefore / Thus / Consequently.' },
       { title: 'Lưu ý khi dạy', text: 'In fact chỉ dùng để dẫn ra một sự thật, sự việc. Câu example chỉ cần những từ trên là đủ, đừng “đam mê” từ lạ. Câu expand quá dài → cắt đôi: S – V. As a result, S – V.' },
     ] },
-  { key: 'lwpractice', kind: 'activity', sub: true, stage: 3, name: 'Small practice: linking words', short: 'Small practice', builds: 2,
+  { key: 'lwpractice', kind: 'activity', sub: true, stage: 3, name: 'Small practice: linking words', short: 'Small practice', builds: 2, studentBuilds: 1,
     head: H('Linking words', 'Small practice:', 'linking words', 'Chọn từ nối cho mỗi chỗ trống'),
     tracking: { parts: [{ id: 'all', label: '3 chỗ trống' }], grading: 'auto', maxAttempts: 2 },
     notes: [
@@ -216,6 +216,7 @@ const all: LessonMeta = {
     { n: 4, name: 'Connect sentences without linking words', short: 'Without linking words', sub: 'This + verb pattern · structures.', topics: ['Mindset', 'This + V', 'Structures', 'Paragraph'] },
     { n: 5, name: 'Conclusion', short: 'Conclusion', sub: 'Tổng kết và bài tập về nhà.', topics: ['4 tiêu chí', 'Summary', 'Homework'] },
   ],
+  studentActivitiesOnly: true,
   steps,
 };
 /** The whole lesson (tests); the app runs the stages built so far. */

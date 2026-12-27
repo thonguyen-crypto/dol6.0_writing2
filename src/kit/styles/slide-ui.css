@@ -639,3 +639,11 @@ details.dsum[open]>summary::before{transform:rotate(90deg)}
 .share-hint .btn{flex:none;height:32px;background:#fff;color:#3b3d54;border-color:#fff}
 .share-toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:8px;background:#3b3d54;color:#fff;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:700}
 .share-view .w6-demotag,.share-view .demotag,.share-view .w6-hint{display:none}
+
+/* Student, nothing open yet (lessons with studentActivitiesOnly): waiting card in place of the slide. */
+.st-wait{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px;text-align:center;color:#3b3d54;animation:fadeIn .3s both}
+.st-wait .sl-waitic{width:56px;height:56px}
+.st-wait b{font-size:28px;font-weight:800}
+.st-wait small{font-size:18px;font-weight:600;color:#6b6d82;max-width:560px;line-height:1.45}
+.phone .st-wait b{font-size:22px}
+.phone .st-wait small{font-size:16px}
