@@ -38,7 +38,7 @@ export const AttemptBar: React.FC<{
       {!status && !locked && <span style={{ fontSize: 14, color: '#6b6d82', fontWeight: 600 }}>{paused ? 'Giáo viên đang tạm khóa nộp bài.' : ready ? `Lượt ${used + 1}/${max}` : readyHint}</span>}
       {error && <span className="fb try" style={{ padding: '9px 14px', fontSize: 14 }}>{error}</span>}
       {comment && <span className="fb info" style={{ padding: '9px 14px', fontSize: 14, fontWeight: 600 }}><b>Giáo viên:</b> {comment}</span>}
-      {demo && <span className="tag" style={{ background: '#f1ecfd', color: '#5631b8', marginLeft: 'auto' }}>Xem thử · không lưu</span>}
+      {demo && <span className="tag demotag" style={{ background: "#f1ecfd", color: "#5631b8", marginLeft: "auto" }}>Xem thử · không lưu</span>}
     </div>
   );
 };

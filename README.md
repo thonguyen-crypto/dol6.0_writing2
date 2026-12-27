@@ -84,3 +84,10 @@ pnpm check:lesson && pnpm lint && pnpm test && pnpm build
 - **2.5 chấm tự động từng câu (đã chốt):** mỗi chỗ cần improve là 1 thẻ chọn (cách hay hơn / giữ nguyên / cách chung chung). Build 1–5 GV dẫn từng câu, build 6 hiện cả đoạn đã improve.
 - Notes slide bìa của bản gốc là bản chép từ Lesson 1, không dùng.
 - Sửa lỗi bản gốc: “cycling infrastructure have led” → has led; “students spent time” → spend; đoạn mẫu notes 61 “thereby discouraging engage in” → “thereby discouraging them from engaging in”.
+
+## Màn chia sẻ (Zoom)
+
+Ở màn giáo viên, bấm **Màn chia sẻ** (cạnh Present) để mở một cửa sổ riêng (`?share=1`). Trên Zoom, chọn Share Screen → cửa sổ đó; bấm F (hoặc nút trên cửa sổ) để toàn màn hình.
+
+- GV vẫn thao tác ở màn giáo viên. Cửa sổ chia sẻ chỉ có slide 16:9 và đi theo mọi thao tác: chuyển bước và build, Chữ vừa/lớn, gõ chữ, bấm chọn, cuộn trong slide, kết quả chấm thử, Spotlight / Bút / Dạ quang / Chữ khi Present.
+- Hai cửa sổ nói chuyện qua `BroadcastChannel` trong cùng trình duyệt (`src/kit/shell/shareSync.ts`). Cửa sổ chia sẻ không đẩy nhịp lớp lên server, không nộp bài và không gọi chấm AI.

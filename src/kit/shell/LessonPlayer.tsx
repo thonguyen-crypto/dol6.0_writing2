@@ -14,6 +14,7 @@ import { SubmissionDrawer, type DrawerScope } from '../teacher/SubmissionDrawer'
 import { ClassQR } from '../teacher/ClassQR';
 import { OFFLINE } from '../offline';
 import { Icon, Switch } from '../ui';
+import { SHARE_VIEW, applyInput, noReplay, nodeAt, openShareWindow, pathOf, shareChannel, type ShareMsg, type ShareState } from './shareSync';
 
 const W = 1440, H = 900;
 
@@ -31,6 +32,26 @@ const FitCanvas: React.FC<{ children: React.ReactNode; rootRef: React.RefObject<
       <div style={{ width: W * scale, height: H * scale, position: 'relative' }}>
         <div ref={rootRef} className={`app ${className}`} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseUp}
           style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0, overflow: 'hidden', fontFamily: "'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif", color: '#4b4d63', backgroundColor: dark ? '#191a22' : '#f4f4f2', backgroundImage: `radial-gradient(circle, ${dark ? '#2c2d3a' : '#d9d8d2'} 1px, transparent 1.3px)`, backgroundSize: '22px 22px' }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Share window: the 1280 × 720 slide scaled to fill the window (letterboxed, black bars), no chrome, no input. */
+const ShareCanvas: React.FC<{ children: React.ReactNode; className: string; onMove: () => void }> = ({ children, className, onMove }) => {
+  const [k, setK] = useState(1);
+  useLayoutEffect(() => {
+    const fit = () => setK(Math.min(window.innerWidth / 1280, window.innerHeight / 720));
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+  return (
+    <div onMouseMove={onMove} style={{ position: 'fixed', inset: 0, background: '#0f1015', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      <div style={{ width: 1280 * k, height: 720 * k, position: 'relative' }}>
+        <div className={`app ${className}`} style={{ width: 1280, height: 720, transform: `scale(${k})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0, overflow: 'hidden', fontFamily: "'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif", color: '#4b4d63', background: '#fff' }}>
           {children}
         </div>
       </div>
@@ -191,12 +212,12 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
 
   // Teacher: start where the class is; then every move is pushed to the class.
   useEffect(() => {
-    if (!isT || teacherSynced.current || !control.updatedAt) return;
+    if (!isT || SHARE_VIEW || teacherSynced.current || !control.updatedAt) return;
     teacherSynced.current = true;
     if (control.teacherStep) { setStepIdx(idxOf(control.teacherStep)); setBuilds((b) => ({ ...b, [control.teacherStep]: control.build || 0 })); }
   }, [isT, control.updatedAt, control.teacherStep, control.build, idxOf]);
   useEffect(() => {
-    if (!isT || room.role !== 'teacher' || !teacherSynced.current) return;
+    if (!isT || SHARE_VIEW || room.role !== 'teacher' || !teacherSynced.current) return;
     if (control.teacherStep === step.key && control.build === build) return;
     const t = window.setTimeout(() => void room.setControl({ teacherStep: step.key, build }), 120);
     return () => window.clearTimeout(t);
@@ -244,6 +265,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (SHARE_VIEW) { if (e.key === 'f' || e.key === 'F') toggleShareFull(); return; }
       if (e.defaultPrevented) return; // a slide stepped its own builds first
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName;
@@ -293,6 +315,112 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, [present]);
 
+  /* ---- Màn chia sẻ (Zoom): the teacher window drives, the share window (?share=1) follows ---- */
+  const slideRef = useRef<HTMLDivElement>(null);
+  const chan = useRef<BroadcastChannel | null>(null);
+  const [shareLive, setShareLive] = useState(false); // teacher: a share window is open · share: the teacher window answered
+  const [shareHint, setShareHint] = useState(true);
+  const shareState = (): ShareState => ({ stepKey: step.key, build, big, tool: present ? tool : 'none', spot, ink, editing: present ? editing : null, drawing: present ? drawing : null, present });
+  const shareRef = useRef(shareState);
+  shareRef.current = shareState;
+  const demoRef = useRef(room.demoSubs);
+  demoRef.current = room.demoSubs;
+  const pending = useRef<ShareMsg[]>([]);
+  const toggleShareFull = () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); else void document.documentElement.requestFullscreen?.().catch(() => undefined); };
+  useEffect(() => {
+    if (!isT && !SHARE_VIEW) return;
+    const c = shareChannel(lesson.id);
+    if (!c) return;
+    chan.current = c;
+    c.onmessage = (ev: MessageEvent<ShareMsg>) => {
+      const m = ev.data;
+      if (!SHARE_VIEW) {
+        // teacher window: a share window just opened → send everything it needs
+        if (m.t === 'hello') { setShareLive(true); c.postMessage({ t: 'state', s: shareRef.current() }); c.postMessage({ t: 'demo', subs: demoRef.current }); }
+        if (m.t === 'bye') setShareLive(false);
+        return;
+      }
+      setShareLive(true);
+      if (m.t === 'state') {
+        const s = m.s;
+        const i = steps.findIndex((x) => x.key === s.stepKey);
+        if (i >= 0) setStepIdx(i);
+        setBuilds((b) => (b[s.stepKey] === s.build ? b : { ...b, [s.stepKey]: s.build }));
+        setBig(s.big); setTool(s.tool as Tool); setSpot(s.spot); setInk(s.ink as Mark[]); setEditing(s.editing); setDrawing(s.drawing);
+      } else if (m.t === 'demo') room.replaceDemoSubs(m.subs);
+      else pending.current.push(m); // DOM events: applied after the slide has rendered (below)
+      applyPending();
+    };
+    if (SHARE_VIEW) c.postMessage({ t: 'hello' });
+    const bye = () => { if (SHARE_VIEW) c.postMessage({ t: 'bye' }); };
+    window.addEventListener('beforeunload', bye);
+    return () => { bye(); window.removeEventListener('beforeunload', bye); c.close(); chan.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isT, lesson.id, steps]);
+  // Share window: replay typing / clicks / scrolling on the same element of the same slide.
+  const applyPending = () => window.setTimeout(() => {
+    const root = slideRef.current;
+    if (!root) return;
+    const rest: ShareMsg[] = [];
+    for (const m of pending.current) {
+      if (m.t !== 'input' && m.t !== 'click' && m.t !== 'scroll') continue;
+      if (m.step !== shareRef.current().stepKey) { rest.push(m); continue; }
+      const el = nodeAt(root, m.path);
+      if (!el) continue;
+      if (m.t === 'input') applyInput(el, m.value, m.checked);
+      else if (m.t === 'click') (el as HTMLElement).click();
+      else { el.scrollTop = m.top; el.scrollLeft = m.left; }
+    }
+    pending.current = rest.slice(-40);
+  }, 30);
+  useEffect(() => { if (SHARE_VIEW) applyPending(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [step.key, build]);
+  // Teacher window: push the shared state on every change.
+  useEffect(() => {
+    if (SHARE_VIEW || !isT || !shareLive) return;
+    chan.current?.postMessage({ t: 'state', s: shareState() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareLive, step.key, build, big, tool, spot, ink, editing, drawing, present]);
+  useEffect(() => { if (!SHARE_VIEW && isT && shareLive) chan.current?.postMessage({ t: 'demo', subs: room.demoSubs }); }, [room.demoSubs, shareLive, isT]);
+  // Teacher window: what the teacher types, clicks and scrolls inside the slide.
+  useEffect(() => {
+    const root = slideRef.current;
+    if (SHARE_VIEW || !isT || !shareLive || !root) return;
+    const send = (m: ShareMsg) => chan.current?.postMessage(m);
+    const onInput = (e: Event) => {
+      const el = e.target as HTMLInputElement;
+      const path = pathOf(root, el);
+      if (path && 'value' in el) send({ t: 'input', step: step.key, path, value: String(el.value), ...(el.type === 'checkbox' || el.type === 'radio' ? { checked: el.checked } : {}) });
+    };
+    const onClick = (e: MouseEvent) => {
+      const el = e.target as Element;
+      if (!e.isTrusted || noReplay(el)) return;
+      const tgt = el.closest('button, [role="button"], a, label, input, [data-mirror-click]') || el;
+      if (tgt instanceof HTMLInputElement && (tgt.type === 'text' || tgt.type === 'search')) return;
+      if (tgt instanceof HTMLTextAreaElement || tgt instanceof HTMLSelectElement) return;
+      const path = pathOf(root, tgt);
+      if (path) send({ t: 'click', step: step.key, path });
+    };
+    let raf = 0;
+    const onScroll = (e: Event) => {
+      const el = e.target as Element;
+      if (!(el instanceof Element)) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { const path = pathOf(root, el); if (path) send({ t: 'scroll', step: step.key, path, top: el.scrollTop, left: el.scrollLeft }); });
+    };
+    root.addEventListener('input', onInput, true);
+    root.addEventListener('change', onInput, true);
+    root.addEventListener('click', onClick, true);
+    root.addEventListener('scroll', onScroll, true);
+    return () => { root.removeEventListener('input', onInput, true); root.removeEventListener('change', onInput, true); root.removeEventListener('click', onClick, true); root.removeEventListener('scroll', onScroll, true); cancelAnimationFrame(raf); };
+  }, [isT, shareLive, step.key]);
+  // Share window: the hint (how to share it on Zoom) hides itself; moving the mouse shows it again.
+  useEffect(() => {
+    if (!SHARE_VIEW || !shareHint) return;
+    const t = window.setTimeout(() => setShareHint(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [shareHint]);
+  useEffect(() => { if (SHARE_VIEW) document.title = `Màn chia sẻ · ${lesson.title}`; }, [lesson.title]);
+
   const point = (e: React.MouseEvent) => {
     const r = rootRef.current!.getBoundingClientRect();
     const k = W / r.width;
@@ -326,6 +454,57 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   const openStudent = (id: string, key: string | null) => setDrawer({ id, key, scope: key ? 'page' : 'all' });
   // "Giao diện Tối": only the teacher's control frame; the slide itself stays white (it is what the class sees).
   const tdark = isT && theme === 'dark';
+
+  /* ---------------- share window (Zoom): only the slide, 16:9, follows the teacher window ---------------- */
+  if (SHARE_VIEW) {
+    const slideEl = (
+      <div className="slide" key={step.key} ref={slideRef}>
+        {showHead && step.head && !step.head.custom && (
+          <div style={{ padding: '24px 34px 0', display: 'flex', alignItems: 'flex-start', gap: 20, flex: 'none' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="enter" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px 0 3px', borderRadius: 999, background: '#fdf1f1' }}><span className="num" style={{ width: 20, height: 20, fontSize: 11 }}>{step.stage}</span><span style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: '#b0262e' }}>{step.head.chip || stage?.name}</span></span>
+              </div>
+              <h1 className="enter d1" style={{ margin: '8px 0 0', fontSize: 34, lineHeight: 1.2, fontWeight: 800, color: '#3b3d54', letterSpacing: '-.01em' }}>{step.head.pre} {step.head.key && <span className="hl">{step.head.key}</span>}</h1>
+            </div>
+            {step.kind === 'theory' && nB > 1 && <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 8 }}><span style={{ fontSize: 13, fontWeight: 700, color: '#6b6d82' }}>{build + 1}/{nB}</span></div>}
+          </div>
+        )}
+        {SlideComp && (
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <SlideComp step={step} lesson={lesson} build={build} setBuild={setStepBuild} revealed={revealed} view={view} onStart={firstStageStep >= 0 ? () => go(firstStageStep) : undefined} />
+          </div>
+        )}
+      </div>
+    );
+    const marks = ink.filter((m) => m.step === step.key);
+    return (
+      <ShareCanvas className={`share-view${vi ? '' : ' novi'}${big ? ' big' : ''}${rm ? ' rm' : ''}`} onMove={() => setShareHint(true)}>
+        <div className="share-slide" style={{ position: 'absolute', inset: 0 }}>{slideEl}</div>
+        {/* present tools of the teacher window: drawn in its 1440 × 810 space, scaled onto the 1280 × 720 slide */}
+        <div style={{ position: 'absolute', left: 0, top: 0, width: W, height: 810, transform: `scale(${1280 / W})`, transformOrigin: '0 0', pointerEvents: 'none', zIndex: 5 }}>
+          {tool === 'spot' && <div style={{ position: 'absolute', inset: 0, background: `radial-gradient(circle 170px at ${spot.x}px ${spot.y}px, transparent 0, transparent 165px, rgba(10,10,16,.72) 172px)` }} />}
+          <svg style={{ position: 'absolute', inset: 0 }} width={W} height={810} viewBox={`0 0 ${W} 810`} aria-hidden="true">
+            {[...marks.filter((m): m is Exclude<Mark, TextMark> => m.kind !== 'text'), ...(drawing ? [{ id: 0, step: step.key, ...drawing }] : [])].map((m) => (
+              <path key={m.id} d={m.d} fill="none" stroke={m.kind === 'hl' ? (m.c || HL_COLORS[0].c) : '#e9505a'} strokeOpacity={m.kind === 'hl' ? 0.45 : 1} strokeWidth={m.kind === 'hl' ? 26 : 5} strokeLinecap="round" strokeLinejoin="round" style={m.kind === 'hl' ? { mixBlendMode: 'multiply' } : undefined} />
+            ))}
+          </svg>
+          {marks.filter((m): m is TextMark => m.kind === 'text' && m.id !== editing?.id).map((m) => <div key={m.id} className="ptext" style={{ left: m.x, top: m.y, fontSize: m.size }}>{m.text}</div>)}
+          {editing && editing.text && <div className="ptext" style={{ left: editing.x, top: editing.y, fontSize: editing.size }}>{editing.text}</div>}
+        </div>
+        {(!shareLive || shareHint) && (
+          <div className={`share-hint${shareLive ? '' : ' wait'}`} role="status">
+            <Icon name="play" size={16} />
+            {shareLive
+              ? <span><b>Màn chia sẻ</b> · Trên Zoom chọn Share Screen → cửa sổ này. Mọi thao tác ở màn giáo viên hiện ở đây.</span>
+              : <span><b>Đang chờ màn giáo viên…</b> Mở bài ở chế độ giáo viên trong cùng trình duyệt.</span>}
+            <button className="btn btn-sm" style={{ pointerEvents: 'auto' }} onClick={toggleShareFull}><Icon name="expand" size={15} />Toàn màn hình (F)</button>
+          </div>
+        )}
+        {room.toast && <div className="share-toast" role="status"><Icon name="check" size={16} stroke={2.6} />{room.toast}</div>}
+      </ShareCanvas>
+    );
+  }
 
   /* ---------------- phone (students): one column, nav at the thumb ---------------- */
   if (phone && !isT) {
@@ -605,7 +784,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
 
       {/* ---------------- slide ---------------- */}
       <div style={{ position: 'absolute', left: sl.left, top: sl.top, width: 1280, height: 720, transform: `scale(${sl.scale})`, transformOrigin: '0 0', zIndex: sl.z, transition: 'left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), transform .45s cubic-bezier(.2,.8,.2,1)' }}>
-        <div className="slide" key={step.key}>
+        <div className="slide" key={step.key} ref={slideRef}>
           {!isT && gateStep && step.key === gateStep.key && gate !== null && gate < lesson.steps.length - 1 && (myStatus(step.key) || 'none') !== 'none' && (
             <div className="sl-wait" role="status"><span className="sl-waitic"><Icon name="lock" size={18} stroke={2.4} /></span><div><b>Em đã xong phần được mở!</b><small>Thầy cô sẽ mở bước tiếp theo khi cả lớp sẵn sàng. Trong lúc chờ, em có thể xem lại và sửa các bước trước.</small></div></div>
           )}
@@ -649,6 +828,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
             <button className="ibtn" onClick={advance} disabled={build >= nB - 1 && (stepIdx === steps.length - 1 || blocked(steps[stepIdx + 1].key))} aria-label="Tiếp"><Icon name="right" stroke={2.4} /></button>
             <div style={{ flex: 1 }} />
             <button className={`btn btn-sm${notesOpen ? ' btn-red' : ''}`} style={{ height: 44 }} onClick={() => { setNotesOpen(!notesOpen); setBoard(null); setTracker(null); }}><Icon name="notes" size={16} />Notes</button>
+            <button className={`btn${shareLive ? ' btn-soft' : ''}`} style={{ height: 44 }} title="Mở cửa sổ riêng để chia sẻ trên Zoom; cửa sổ này đi theo mọi thao tác của bạn" onClick={() => { openShareWindow(); }}><Icon name="expand" size={16} />{shareLive ? 'Màn chia sẻ · đang mở' : 'Màn chia sẻ'}</button>
             <button className="btn btn-red" style={{ height: 44 }} onClick={() => { setPresent(true); setNotesOpen(false); setBoard(null); setTracker(null); setDrawer(null); setTool('none'); }}><Icon name="play" size={15} />Present</button>
           </div>
           {!OFFLINE && <div className="tdock" style={{ position: 'absolute', left: 24, top: 712, width: 998, zIndex: 6 }}>

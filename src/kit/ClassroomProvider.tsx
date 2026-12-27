@@ -39,6 +39,9 @@ interface ClassroomValue {
   setControl: (patch: ControlPatch) => Promise<void>;
   reportPosition: (stepKey: string) => void;
   mySubmission: (stepKey: string, partId: string) => Submission | undefined;
+  /** Teacher demo attempts (memory only); the share window copies them from the teacher window. */
+  demoSubs: Submission[];
+  replaceDemoSubs: (subs: Submission[]) => void;
   submitAttempt: (stepKey: string, partId: string, attempt: Omit<Attempt, 'no' | 'at'>) => Promise<SubmitResult>;
   saveReview: (submissionId: string, review: Omit<TeacherReview, 'at'>) => Promise<string | null>;
   grade: (rubricId: string, items: GradeItem[]) => Promise<GradeResult>;
@@ -239,6 +242,8 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
       if (role !== 'student' || !student) return;
       void api.position(student.id, stepKey).catch(() => undefined);
     },
+    demoSubs,
+    replaceDemoSubs: setDemoSubs,
     mySubmission: (stepKey, partId) => {
       if (demo) return demoIndex.get(`demo|${stepKey}|${partId}`);
       return student ? index.get(`${student.id}|${stepKey}|${partId}`) : undefined;

@@ -77,7 +77,7 @@ export const Frame: React.FC<{ props: SlideProps; children: React.ReactNode; bar
   return (
     <div className={`w6 w6-s-${step.key} ${className}`} data-w6={step.key}>
       <div className="w6-main">{children}{fx}</div>
-      <div className="w6-foot">
+      <div className="w6-foot" data-no-mirror>
         <span className="w6-code">{code ? `Trang ${code}` : ''}</span>
         {n > 1 && <span className="w6-dots" aria-label={`Phần ${build + 1}/${n}`}>{Array.from({ length: n }, (_, i) => <i key={i} className={i === build ? 'cur' : i < build ? 'done' : ''} />)}</span>}
         {bar ? <div className="w6-bar">{bar}</div> : <span className="w6-hint">{!last ? 'Bấm Xem tiếp (hoặc ›) để mở từng phần' : ''}</span>}
