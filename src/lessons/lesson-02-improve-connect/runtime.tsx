@@ -7,6 +7,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { SlideProps } from '../../kit/slides';
 import { useActivity } from '../../kit/activities/useActivity';
+import { WorkPicker } from '../../kit/activities/WorkPicker';
 import { useClassroom } from '../../kit/ClassroomProvider';
 import type { GradeCriteria, GradeItem } from '../../kit/types';
 import { RUBRIC_OF } from './meta';
@@ -102,6 +103,7 @@ export const SubmitBar: React.FC<{ act: Act; ready: boolean; hint: string; label
   if (l?.ai?.fallback) status = { t: '? Đã gửi. GV sẽ xem bài này.', c: 'info' };
   else if (l && doneText) status = { t: `✓ ${doneText}`, c: 'ok' };
   else if (l?.isCorrect) status = { t: `✓ Đạt · ${l.scoreDisplay}`, c: 'ok' };
+  else if (l && act.viewing) status = { t: `! ${l.scoreDisplay} · lượt ${act.attempts.length}/${act.max}`, c: 'try' };
   else if (l && act.locked) status = { t: `! ${l.scoreDisplay} · hết lượt. Xem đáp án khi GV mở.`, c: 'try' };
   else if (l) status = { t: `! ${l.scoreDisplay} · còn ${act.attemptsLeft} lượt. Sửa chỗ có dấu ! rồi nộp lại.`, c: 'try' };
   return (
@@ -112,7 +114,7 @@ export const SubmitBar: React.FC<{ act: Act; ready: boolean; hint: string; label
       {!status && !act.locked && <span className="w6-cap">{act.paused ? 'GV đang tạm khoá nộp bài.' : ready ? `Lượt ${act.max - act.attemptsLeft + 1}/${act.max}` : hint}</span>}
       {act.error && <span className="fb try w6-stat">! {act.error}</span>}
       {act.submission?.review?.comment && <span className="fb info w6-stat"><b>GV:</b> {act.submission.review.comment}</span>}
-      {act.demo && <span className="tag w6-demotag">Xem thử · không lưu</span>}
+      {act.demo && act.step && <WorkPicker stepKey={act.step.key} />}
     </div>
   );
 };
@@ -181,7 +183,7 @@ export function useAiSet(props: SlideProps, items: AiItem[], burst: () => void) 
   const crit = (latest?.answer?.crit || {}) as Record<string, GradeCriteria>;
   const byLine = new Map((latest?.lines || []).map((l) => [l.id, l]));
   const firstBad = items.findIndex((it) => it.check);
-  const showModels = props.revealed || act.locked;
+  const showModels = props.revealed || (act.locked && !act.viewing);
   const send = async () => {
     const gi: GradeItem[] = items.map((it) => ({ id: it.id, prompt: it.prompt, context: it.context, answer: it.answer, models: it.models }));
     const answer: Record<string, unknown> = Object.fromEntries(items.map((it) => [it.id, it.answer]));

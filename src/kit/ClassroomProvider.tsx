@@ -9,6 +9,9 @@ import { OFFLINE, OFFLINE_AI_MSG, OFFLINE_CLASS } from './offline';
 import { indexSubmissions, pageCodes, type SubIndex } from './tracking/tracking';
 import { submissionIdFor, type Attempt, type ControlPatch, type ControlState, type GradeItem, type GradeResult, type LessonMeta, type Role, type Student, type Submission, type TeacherReview } from './types';
 
+/** A student's work the teacher is showing on the slide itself (teacher view + share window only). */
+export interface ShownWork { stepKey: string; studentId: string; name: string; hide: boolean; subs: Submission[] }
+
 export type SubmitResult = { ok: true; submission: Submission } | { ok: false; error: string };
 
 interface ClassroomValue {
@@ -41,6 +44,9 @@ interface ClassroomValue {
   mySubmission: (stepKey: string, partId: string) => Submission | undefined;
   /** Teacher demo attempts (memory only); the share window copies them from the teacher window. */
   demoSubs: Submission[];
+  /** Student work shown on the current activity slide instead of the teacher's own try. */
+  shown: ShownWork | null;
+  setShown: (w: ShownWork | null) => void;
   replaceDemoSubs: (subs: Submission[]) => void;
   submitAttempt: (stepKey: string, partId: string, attempt: Omit<Attempt, 'no' | 'at'>) => Promise<SubmitResult>;
   saveReview: (submissionId: string, review: Omit<TeacherReview, 'at'>) => Promise<string | null>;
@@ -72,6 +78,7 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
   const [students, setStudents] = useState<Student[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [demoSubs, setDemoSubs] = useState<Submission[]>([]);
+  const [shown, setShown] = useState<ShownWork | null>(null);
   const [control, setControlState] = useState<ControlState>(() => (OFFLINE ? { ...emptyControl(first), updatedAt: new Date().toISOString() } : emptyControl(first)));
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number | undefined>(undefined);
@@ -146,6 +153,11 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
   }, [phase, role, classCode, toLogin]);
 
   const index = useMemo(() => indexSubmissions(submissions), [submissions]);
+  useEffect(() => {
+    if (!shown) return;
+    const fresh = submissions.filter((x) => x.studentId === shown.studentId && x.stepKey === shown.stepKey);
+    if (fresh.length && fresh.some((x) => x.updatedAt !== shown.subs.find((o) => o.id === x.id)?.updatedAt)) setShown({ ...shown, subs: fresh });
+  }, [submissions, shown]);
   const demoIndex = useMemo(() => indexSubmissions(demoSubs), [demoSubs]);
   const demo = role === 'teacher';
   const view: Role = role === 'teacher' && !viewAsStudent ? 'teacher' : 'student';
@@ -244,7 +256,10 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
     },
     demoSubs,
     replaceDemoSubs: setDemoSubs,
+    shown,
+    setShown,
     mySubmission: (stepKey, partId) => {
+      if (demo && shown?.stepKey === stepKey) return shown.subs.find((s) => s.partId === partId);
       if (demo) return demoIndex.get(`demo|${stepKey}|${partId}`);
       return student ? index.get(`${student.id}|${stepKey}|${partId}`) : undefined;
     },

@@ -326,8 +326,8 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   const shareState = (): ShareState => ({ stepKey: step.key, build, big, tool: present ? tool : 'none', spot, ink, editing: present ? editing : null, drawing: present ? drawing : null, present });
   const shareRef = useRef(shareState);
   shareRef.current = shareState;
-  const demoRef = useRef(room.demoSubs);
-  demoRef.current = room.demoSubs;
+  const demoRef = useRef({ subs: room.demoSubs, shown: room.shown });
+  demoRef.current = { subs: room.demoSubs, shown: room.shown };
   const pending = useRef<ShareMsg[]>([]);
   const toggleShareFull = () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); else void document.documentElement.requestFullscreen?.().catch(() => undefined); };
   useEffect(() => {
@@ -339,7 +339,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
       const m = ev.data;
       if (!SHARE_VIEW) {
         // teacher window: a share window just opened → send everything it needs
-        if (m.t === 'hello') { setShareLive(true); c.postMessage({ t: 'state', s: shareRef.current() }); c.postMessage({ t: 'demo', subs: demoRef.current }); }
+        if (m.t === 'hello') { setShareLive(true); c.postMessage({ t: 'state', s: shareRef.current() }); c.postMessage({ t: 'demo', ...demoRef.current }); }
         if (m.t === 'bye') setShareLive(false);
         return;
       }
@@ -350,7 +350,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
         if (i >= 0) setStepIdx(i);
         setBuilds((b) => (b[s.stepKey] === s.build ? b : { ...b, [s.stepKey]: s.build }));
         setBig(s.big); setTool(s.tool as Tool); setSpot(s.spot); setInk(s.ink as Mark[]); setEditing(s.editing); setDrawing(s.drawing);
-      } else if (m.t === 'demo') room.replaceDemoSubs(m.subs);
+      } else if (m.t === 'demo') { room.replaceDemoSubs(m.subs); room.setShown(m.shown || null); }
       else pending.current.push(m); // DOM events: applied after the slide has rendered (below)
       applyPending();
     };
@@ -383,7 +383,9 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
     chan.current?.postMessage({ t: 'state', s: shareState() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shareLive, step.key, build, big, tool, spot, ink, editing, drawing, present]);
-  useEffect(() => { if (!SHARE_VIEW && isT && shareLive) chan.current?.postMessage({ t: 'demo', subs: room.demoSubs }); }, [room.demoSubs, shareLive, isT]);
+  useEffect(() => { if (!SHARE_VIEW && isT && shareLive) chan.current?.postMessage({ t: 'demo', subs: room.demoSubs, shown: room.shown }); }, [room.demoSubs, room.shown, shareLive, isT]);
+  // A student's work shown on a slide belongs to that slide: leaving the step goes back to the teacher's own try.
+  useEffect(() => { if (!SHARE_VIEW && room.shown && room.shown.stepKey !== step.key) room.setShown(null); }, [step.key, room.shown]);
   // Teacher window: what the teacher types, clicks and scrolls inside the slide.
   useEffect(() => {
     const root = slideRef.current;
@@ -616,7 +618,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
                             <span className="ico">{kico(s.kind === 'theory')}</span>
                             <span className="nm">{s.sub ? `${codes[s.key]} · ` : ''}{s.name}</span>
                             {st && st !== 'none' && <span className="stt" style={{ color: STATUS_META[st].color }} aria-label={STATUS_META[st].label}>{STATUS_META[st].icon}</span>}
-                            {tStep === s.key && <span className="pill">{i === stepIdx ? 'Bạn + cô' : 'Cô'}</span>}
+                            {tStep === s.key && <span className="pill">{i === stepIdx ? 'Bạn + GV' : 'GV'}</span>}
                             {lk && <Icon name="lock" size={15} stroke={2.2} />}
                           </button>
                         );

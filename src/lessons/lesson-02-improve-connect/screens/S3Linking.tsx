@@ -165,7 +165,7 @@ export const SLwPractice: React.FC<SlideProps> = (props) => {
   const [open, setOpen] = useOpenSlot();
   const gaps = LW_PRACTICE.gaps;
   const last = new Map((act.latest?.lines || []).map((l) => [l.id, l]));
-  const showKey = props.revealed || act.locked;
+  const showKey = props.revealed || (act.locked && !act.viewing);
   const lockedUi = act.locked || act.paused;
   const done = gaps.filter((g) => pick[g.id]).length;
   const pattern = props.build >= 1;

@@ -2,6 +2,7 @@
    Feedback sits next to the action and never relies on colour alone. */
 import React from 'react';
 import type { Attempt } from '../types';
+import { WorkPicker } from './WorkPicker';
 
 export const AttemptBar: React.FC<{
   latest?: Attempt;
@@ -19,7 +20,9 @@ export const AttemptBar: React.FC<{
   extra?: React.ReactNode;
   /** Teacher comment saved in the submission drawer */
   comment?: string;
-}> = ({ latest, attemptsLeft, max, locked, paused, demo, busy, error, ready, readyHint, actionLabel, onAction, extra, comment }) => {
+  /** Activity step, for the teacher's "show a student's work" picker. */
+  stepKey?: string;
+}> = ({ stepKey, latest, attemptsLeft, max, locked, paused, demo, busy, error, ready, readyHint, actionLabel, onAction, extra, comment }) => {
   const used = max - attemptsLeft;
   let status: { text: string; cls: string } | null = null;
   if (latest?.ai?.fallback) status = { text: 'Đã gửi. Giáo viên sẽ chấm bài này.', cls: 'info' };
@@ -38,7 +41,7 @@ export const AttemptBar: React.FC<{
       {!status && !locked && <span style={{ fontSize: 14, color: '#6b6d82', fontWeight: 600 }}>{paused ? 'Giáo viên đang tạm khóa nộp bài.' : ready ? `Lượt ${used + 1}/${max}` : readyHint}</span>}
       {error && <span className="fb try" style={{ padding: '9px 14px', fontSize: 14 }}>{error}</span>}
       {comment && <span className="fb info" style={{ padding: '9px 14px', fontSize: 14, fontWeight: 600 }}><b>Giáo viên:</b> {comment}</span>}
-      {demo && <span className="tag demotag" style={{ background: "#f1ecfd", color: "#5631b8", marginLeft: "auto" }}>Xem thử · không lưu</span>}
+      {demo && (stepKey ? <WorkPicker stepKey={stepKey} /> : <span className="tag demotag" style={{ background: "#f1ecfd", color: "#5631b8", marginLeft: "auto" }}>Xem thử · không lưu</span>)}
     </div>
   );
 };
