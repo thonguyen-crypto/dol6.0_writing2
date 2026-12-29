@@ -4,6 +4,7 @@
    typing / clicks / scrolling inside the slide, and the demo grading results.
    Both windows are the same app in the same browser, so they talk over a BroadcastChannel (no server, works offline too). */
 import type { Submission } from '../types';
+import type { ShownWork } from '../ClassroomProvider';
 
 /** This window is the share window. */
 export const SHARE_VIEW = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('share');
@@ -26,7 +27,7 @@ export type ShareMsg =
   | { t: 'hello' }
   | { t: 'bye' }
   | { t: 'state'; s: ShareState }
-  | { t: 'demo'; subs: Submission[] }
+  | { t: 'demo'; subs: Submission[]; shown?: ShownWork | null }
   | { t: 'input'; step: string; path: number[]; value: string; checked?: boolean }
   | { t: 'click'; step: string; path: number[] }
   | { t: 'scroll'; step: string; path: number[]; top: number; left: number };

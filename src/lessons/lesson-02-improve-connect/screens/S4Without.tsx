@@ -200,7 +200,7 @@ const TypeScreen: React.FC<{ props: SlideProps; set: TypeSet }> = ({ props, set 
   const act = useActivity(key, 'all');
   const [v, setV] = useDraft<Record<string, string>>(`${key}:v`, {});
   const last = new Map((act.latest?.lines || []).map((l) => [l.id, l]));
-  const showKey = props.revealed || act.locked;
+  const showKey = props.revealed || (act.locked && !act.viewing);
   const lockedUi = act.locked || act.paused;
   const done = set.gaps.filter((g) => (v[g.id] || '').trim()).length;
   const submit = async () => {

@@ -214,7 +214,7 @@ export const SHedge: React.FC<SlideProps> = (props) => {
   const [open, setOpen] = useOpenSlot();
   const blanks = HEDGE.flatMap((c) => c.blanks);
   const last = new Map((act.latest?.lines || []).map((l) => [l.id, l]));
-  const showKey = props.revealed || act.locked;
+  const showKey = props.revealed || (act.locked && !act.viewing);
   const lockedUi = act.locked || act.paused;
   const done = blanks.filter((x) => pick[x.id]).length;
   const submit = async () => {
@@ -420,7 +420,7 @@ export const SSpecific: React.FC<SlideProps> = (props) => {
   const k = Math.min(props.build, SPEC_FILL.length - 1);
   const setK = (i: number) => props.setBuild?.(i);
   const last = new Map((act.latest?.lines || []).map((l) => [l.id, l]));
-  const showKey = props.revealed || act.locked;
+  const showKey = props.revealed || (act.locked && !act.viewing);
   const lockedUi = act.locked || act.paused;
   const all = SPEC_FILL.flatMap((it) => specBlanks(it));
   const done = all.filter((x) => pick[x.id]).length;
@@ -491,7 +491,7 @@ export const SParaImprove: React.FC<SlideProps> = (props) => {
   const [open, setOpen] = useOpenSlot();
   const slots = paraSlots();
   const last = new Map((act.latest?.lines || []).map((l) => [l.id, l]));
-  const showKey = props.revealed || act.locked;
+  const showKey = props.revealed || (act.locked && !act.viewing);
   const lockedUi = act.locked || act.paused;
   const done = slots.filter((s) => pick[s.id] !== undefined).length;
   const okOf = (sid: string) => PARA.find((s) => s.id === sid)!.parts.filter((p): p is ParaSlot => typeof p !== 'string').every((p) => slotOk(p, pick[p.id]));

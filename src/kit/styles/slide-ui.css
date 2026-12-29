@@ -639,3 +639,30 @@ details.dsum[open]>summary::before{transform:rotate(90deg)}
 .share-hint .btn{flex:none;height:32px;background:#fff;color:#3b3d54;border-color:#fff}
 .share-toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:8px;background:#3b3d54;color:#fff;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:700}
 .share-view .w6-demotag,.share-view .demotag,.share-view .w6-hint{display:none}
+
+/* Teacher: show a student's work on the activity slide (WorkPicker). Teacher-only colour, like the preview tag. */
+.wp{position:relative;margin-left:auto}
+.wp-btn{display:inline-flex;align-items:center;gap:4px;padding:7px 12px;border-radius:999px;border:1.5px solid #e2d9fb;background:#f1ecfd;color:#5631b8;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.wp-btn b{font-weight:800}
+.wp-btn.on{background:#5631b8;border-color:#5631b8;color:#fff}
+.wp-btn:focus-visible{outline:3px solid #b9a5f0;outline-offset:2px}
+.wp-pop{position:absolute;right:0;bottom:calc(100% + 8px);z-index:40;width:320px;max-height:380px;display:flex;flex-direction:column;background:#fff;border:1px solid #ebeae6;border-radius:14px;box-shadow:0 12px 36px rgba(30,30,60,.18);padding:8px;animation:fadeIn .15s both}
+.wp-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:6px 8px 8px;font-size:14px;font-weight:800;color:#3b3d54}
+.wp-head small{font-size:13px;font-weight:600;color:#6b6d82}
+.wp-list{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:2px}
+.wp-row{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:10px;background:transparent;font:inherit;font-size:14px;color:#3b3d54;text-align:left;cursor:pointer}
+.wp-row:hover{background:#f6f5f2}
+.wp-row.sel{background:#f1ecfd;color:#5631b8;font-weight:700}
+.wp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wp-sc{font-size:13px;font-weight:700;color:#6b6d82;white-space:nowrap}
+.wp-sc.ok{color:#23703a}.wp-sc.try{color:#b4570f}.wp-sc.info{color:#5631b8}
+.wp-empty{margin:4px 10px 8px;font-size:13px;color:#6b6d82}
+.wp-hide{display:flex;align-items:center;gap:8px;margin-top:6px;padding:8px 10px 4px;border-top:1px solid #f0efeb;font-size:13px;font-weight:600;color:#3b3d54;cursor:pointer}
+.wp-hide small{font-size:13px;font-weight:600;color:#6b6d82}
+.wp-hide input{width:16px;height:16px;accent-color:#5631b8}
+.wp-label{margin-left:auto;padding:7px 14px;border-radius:999px;background:#f1ecfd;color:#5631b8;font-size:14px;font-weight:800}
+
+/* Graph lessons (DC screens): the WorkPicker sits in the slide's bottom-right corner. */
+.dcwp{position:absolute;right:14px;bottom:8px;z-index:5;display:flex}
+.dcwp .wp{margin-left:0}
+.phone .dcwp{position:static;align-self:flex-end;margin-top:10px}
