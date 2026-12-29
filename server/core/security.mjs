@@ -1,3 +1,4 @@
+import { maxConcurrentGrading } from './openaiGrading.mjs';
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -119,9 +120,11 @@ export function createSecurity({ production = false, env = process.env, now = Da
       return typeof password === 'string' && typeof env.TEACHER_PASSWORD === 'string' && env.TEACHER_PASSWORD.length >= 12 && timingSafeEqual(digest(password), digest(env.TEACHER_PASSWORD));
     },
     loginLimit(req, res, next) {
-      // Use the socket address, never an untrusted X-Forwarded-For header.
+      // Counted per device address. req.ip is the visitor's own address when the app runs behind the deploy proxy
+      // (server.ts sets 'trust proxy' from TRUST_PROXY, default 1 hop); without that every visitor shared the proxy's address.
+      // A whole class (often a whole centre) shares one Wi-Fi address, so students get 500 tries / 15 min per address.
       const teacher = req.originalUrl.split('?')[0] === '/api/auth/teacher';
-      if (!allowed(`login:${teacher}:${req.socket.remoteAddress}`, teacher ? 15 : 150, 15 * 60000)) return res.status(429).json({ error: 'Quá nhiều lần đăng nhập. Vui lòng thử lại sau.' });
+      if (!allowed(`login:${teacher}:${req.ip || req.socket.remoteAddress}`, teacher ? 30 : 500, 15 * 60000)) return res.status(429).json({ error: 'Quá nhiều lần đăng nhập. Vui lòng thử lại sau.' });
       next();
     },
     guard(req, res, next) {
@@ -148,7 +151,8 @@ export function createSecurity({ production = false, env = process.env, now = Da
     aiLimit(req, res, next) {
       const session = res.locals.session;
       const identity = session.role === 'teacher' ? 'teacher' : session.studentId;
-      if (!allowed(`ai:${identity}`, 12, 60000) || !allowed(`ai-hour:${identity}`, 100, 3600000) || !allowed('ai-total', Number(env.AI_HOURLY_CAP) || 600, 3600000) || activeAI >= 4) {
+      // Whole-app caps: AI_HOURLY_CAP gradings per hour (default 2000: one class of 40 can use ~700), AI_MAX_CONCURRENT at once (default 12).
+      if (!allowed(`ai:${identity}`, 12, 60000) || !allowed(`ai-hour:${identity}`, 100, 3600000) || !allowed('ai-total', Number(env.AI_HOURLY_CAP) || 2000, 3600000) || activeAI >= maxConcurrentGrading(env)) {
         res.setHeader('Retry-After', '60');
         return res.status(429).json({ error: 'Đã đạt giới hạn chấm bài tạm thời. Vui lòng thử lại sau.' });
       }

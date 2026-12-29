@@ -18,6 +18,12 @@ import rubrics from './src/lessons/active-server';
 import type { ControlPatch, Student } from './src/kit/types';
 
 const app = express();
+// Behind Dokploy's proxy: take the visitor's address from the proxy's X-Forwarded-For (TRUST_PROXY hops, default 1).
+// Set TRUST_PROXY=0 when the app is reached directly, without a proxy in front.
+{
+  const hops = Number(process.env.TRUST_PROXY ?? 1);
+  app.set('trust proxy', Number.isInteger(hops) && hops > 0 ? hops : false);
+}
 const production = process.env.NODE_ENV === 'production' || path.basename(process.argv[1] || '') === 'server.cjs';
 const dataDir = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const PORT = Number(process.env.PORT) || 3000;

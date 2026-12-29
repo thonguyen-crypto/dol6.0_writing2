@@ -1,6 +1,12 @@
 export const DEFAULT_OPENAI_MODEL = 'gpt-6-luna'; // same default as the Lesson 9/10 apps on main
 let activeRequests = 0;
 
+/** How many gradings may run at once (whole app). AI_MAX_CONCURRENT, default 12 (was 4: a class of 40 submitting together got refused). */
+export function maxConcurrentGrading(env = process.env) {
+  const n = Number(env.AI_MAX_CONCURRENT);
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 12;
+}
+
 export function hasGradingKey() {
   return Boolean(process.env.OPENAI_API_KEY?.trim());
 }
@@ -10,7 +16,7 @@ export async function generateGradingText(prompt, { array = false, fetchImpl = f
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error('AI_NOT_CONFIGURED');
   // Count actual provider work, even if a browser disconnects before it finishes.
-  if (activeRequests >= 4) throw new Error('AI_GRADING_UNAVAILABLE');
+  if (activeRequests >= maxConcurrentGrading()) throw new Error('AI_GRADING_UNAVAILABLE');
   activeRequests++;
   let response;
   try {
