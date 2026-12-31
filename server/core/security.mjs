@@ -1,9 +1,11 @@
-import { maxConcurrentGrading } from './openaiGrading.mjs';
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const SESSION_MS = 4 * 60 * 60 * 1000;
+/** A class hands in at the same moment, and a refused grading uses up the student's attempt without a mark:
+    let them all in, openaiGrading.mjs runs AI_MAX_CONCURRENT at once and the others wait there. */
+const MAX_ACTIVE_AI = 200;
 const digest = (value) => createHash('sha256').update(value).digest();
 
 function loadOrCreateSecret(filePath, migrationSecret) {
@@ -151,8 +153,8 @@ export function createSecurity({ production = false, env = process.env, now = Da
     aiLimit(req, res, next) {
       const session = res.locals.session;
       const identity = session.role === 'teacher' ? 'teacher' : session.studentId;
-      // Whole-app caps: AI_HOURLY_CAP gradings per hour (default 2000: one class of 40 can use ~700), AI_MAX_CONCURRENT at once (default 12).
-      if (!allowed(`ai:${identity}`, 12, 60000) || !allowed(`ai-hour:${identity}`, 100, 3600000) || !allowed('ai-total', Number(env.AI_HOURLY_CAP) || 2000, 3600000) || activeAI >= maxConcurrentGrading(env)) {
+      // Whole-app caps: AI_HOURLY_CAP gradings per hour (default 2000: one class of 40 can use ~700).
+      if (!allowed(`ai:${identity}`, 12, 60000) || !allowed(`ai-hour:${identity}`, 100, 3600000) || !allowed('ai-total', Number(env.AI_HOURLY_CAP) || 2000, 3600000) || activeAI >= MAX_ACTIVE_AI) {
         res.setHeader('Retry-After', '60');
         return res.status(429).json({ error: 'Đã đạt giới hạn chấm bài tạm thời. Vui lòng thử lại sau.' });
       }
