@@ -1,10 +1,30 @@
 export const DEFAULT_OPENAI_MODEL = 'gpt-6-luna'; // same default as the Lesson 9/10 apps on main
+// One grading answers within this time, waiting included: the proxies in front of the app cut a request at about 60 seconds.
+const TOTAL_MS = 55000;
+const MAX_WAIT_MS = 40000;
 let activeRequests = 0;
+const waiting = [];
 
-/** How many gradings may run at once (whole app). AI_MAX_CONCURRENT, default 12 (was 4: a class of 40 submitting together got refused). */
+/** How many gradings may run at once (whole app). AI_MAX_CONCURRENT, default 12. The others wait for their turn. */
 export function maxConcurrentGrading(env = process.env) {
   const n = Number(env.AI_MAX_CONCURRENT);
   return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 12;
+}
+
+/** Take a grading place, first come first served. Resolves false when no place came free in time. */
+function takePlace(maxWaitMs) {
+  if (activeRequests < maxConcurrentGrading()) { activeRequests++; return Promise.resolve(true); }
+  return new Promise((resolve) => {
+    const turn = () => { clearTimeout(timer); resolve(true); };
+    const timer = setTimeout(() => { waiting.splice(waiting.indexOf(turn), 1); resolve(false); }, maxWaitMs);
+    waiting.push(turn);
+  });
+}
+
+/** Hand the place straight to the next one waiting, so a newcomer cannot jump the queue. */
+function leavePlace() {
+  const next = waiting.shift();
+  if (next) next(); else activeRequests--;
 }
 
 export function hasGradingKey() {
@@ -12,19 +32,19 @@ export function hasGradingKey() {
 }
 
 // This module must only be imported by the server. Read credentials at request time.
-export async function generateGradingText(prompt, { array = false, fetchImpl = fetch } = {}) {
+export async function generateGradingText(prompt, { array = false, fetchImpl = fetch, maxWaitMs = MAX_WAIT_MS } = {}) {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error('AI_NOT_CONFIGURED');
   // Count actual provider work, even if a browser disconnects before it finishes.
-  if (activeRequests >= maxConcurrentGrading()) throw new Error('AI_GRADING_UNAVAILABLE');
-  activeRequests++;
+  const start = Date.now();
+  if (!(await takePlace(maxWaitMs))) throw new Error('AI_GRADING_UNAVAILABLE');
   let response;
   try {
     response = await fetchImpl('https://api.openai.com/v1/responses', {
       method: 'POST',
       redirect: 'error',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(Math.min(45000, TOTAL_MS - (Date.now() - start))),
       body: JSON.stringify({
         model: process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
         reasoning: { effort: 'none' },
@@ -53,6 +73,6 @@ export async function generateGradingText(prompt, { array = false, fetchImpl = f
   } catch {
     throw new Error('AI_GRADING_UNAVAILABLE');
   } finally {
-    activeRequests--;
+    leavePlace();
   }
 }

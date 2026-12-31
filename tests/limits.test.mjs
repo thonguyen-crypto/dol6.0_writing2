@@ -27,21 +27,21 @@ test('teacher login keeps a tighter limit', () => {
   assert.equal(run(sec.loginLimit, req).res.statusCode, 429);
 });
 
-test('grading runs up to 12 at once by default, AI_MAX_CONCURRENT changes it', () => {
+test('grading runs 12 at once by default, AI_MAX_CONCURRENT changes it; a whole class is let in', () => {
   assert.equal(maxConcurrentGrading({}), 12);
   assert.equal(maxConcurrentGrading({ AI_MAX_CONCURRENT: '20' }), 20);
   assert.equal(maxConcurrentGrading({ AI_MAX_CONCURRENT: 'abc' }), 12);
   const sec = createSecurity({ env: {} });
-  const results = Array.from({ length: 13 }, (_, i) => run(sec.aiLimit, {}, Object.assign(fakeRes(), { locals: { session: { role: 'student', studentId: `s${i}` } } })));
-  assert.equal(results.filter((r) => r.passed).length, 12);
-  assert.equal(results[12].res.statusCode, 429);
+  const results = Array.from({ length: 201 }, (_, i) => run(sec.aiLimit, {}, Object.assign(fakeRes(), { locals: { session: { role: 'student', studentId: `s${i}` } } })));
+  assert.equal(results.filter((r) => r.passed).length, 200);
+  assert.equal(results[200].res.statusCode, 429);
   // a finished grading frees its place
   results[0].res.listeners.finish();
   assert.equal(run(sec.aiLimit, {}, Object.assign(fakeRes(), { locals: { session: { role: 'student', studentId: 'late' } } })).passed, true);
 });
 
 test('hourly cap for the whole app defaults to 2000', () => {
-  const sec = createSecurity({ env: { AI_MAX_CONCURRENT: '100' } });
+  const sec = createSecurity({ env: {} });
   let ok = 0;
   for (let i = 0; i < 2001; i++) {
     const r = run(sec.aiLimit, {}, Object.assign(fakeRes(), { locals: { session: { role: 'student', studentId: `h${i}` } } }));
