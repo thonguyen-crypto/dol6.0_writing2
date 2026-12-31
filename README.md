@@ -59,6 +59,16 @@ pnpm check:lesson && pnpm lint && pnpm test && pnpm build
 - Học sinh: tên + mã lớp `DOL-2026`. Giáo viên: tab Giáo viên + `TEACHER_PASSWORD`.
 - `AI_FAKE=1` chấm giả lập khi chạy local; đặt `OPENAI_API_KEY` để chấm thật. Bản offline: `dist/offline/index.html`.
 
+## Dữ liệu lớp (SQLite)
+
+Học sinh, bài nộp và trạng thái lớp nằm trong `DATA_DIR/classroom.sqlite` (better-sqlite3, chế độ WAL). Trên Dokploy, `DATA_DIR` là volume `/app/.data`, nên dữ liệu còn nguyên qua các lần deploy.
+
+- **Lần chạy đầu** sau khi lên bản này, app tự chép `classroom.json` cũ vào SQLite trong một lần (transaction). Chạy lại không chép thêm. File `classroom.json` được giữ nguyên làm bản dự phòng. Nếu file cũ hỏng, app dừng hẳn thay vì mở ra với lớp trống.
+- **Chỉ chạy một bản app** cho mỗi bài (một container). Hai bản cùng ghi một file database thì không an toàn.
+- **Sao lưu:** chép cả `classroom.sqlite`, `classroom.sqlite-wal` và `classroom.sqlite-shm` lúc app đang tắt, hoặc dùng `sqlite3 classroom.sqlite ".backup backup.sqlite"` lúc app đang chạy.
+- **Cài đặt:** better-sqlite3 cần bước build khi cài. pnpm 10 chỉ cho chạy bước này với các gói có tên trong `onlyBuiltDependencies` / `allowBuilds` của `pnpm-workspace.yaml`. Nếu bỏ tên ở đó, build vẫn qua nhưng app sẽ sập lúc khởi động.
+- **Test:** `tests/classroomStore.test.mjs` kiểm tra chép đủ dữ liệu cũ, không chép trùng, và 150 request cùng lúc trên khoảng 9 MB dữ liệu với `node --max-old-space-size=256`. Cùng bài thử đó, kho JSON cũ hết bộ nhớ.
+
 ## Chấm bài
 
 - **Chấm tự động (không AI, không hiện tiêu chí):** 2.2a hedging, 2.3a điền chỗ trống bằng chip, 2.4 improve a paragraph, 3.2a linking words, 4.1a/b This + verb pattern. Đáp án và hàm chấm ở `logic.ts`, có test.
