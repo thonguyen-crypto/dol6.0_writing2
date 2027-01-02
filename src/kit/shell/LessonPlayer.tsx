@@ -7,13 +7,18 @@ import { useClassroom } from '../ClassroomProvider';
 import { CoverSlide, DividerSlide, type SlideRegistry } from '../slides';
 import { indexSubmissions, pageStatus, STATUS_META } from '../tracking/tracking';
 import { TeacherPanel } from '../teacher/TeacherPanel';
+import { EndClassDialog, LiveButtons, LiveNotice } from '../teacher/LiveClass';
+import { classOver } from '../../../server/core/live.mjs';
+import { RedoBar } from './RedoBar';
 import { ProgressBoard } from '../teacher/ProgressBoard';
 import { ClassProgress } from '../teacher/ClassProgress';
 import { PageTracker } from '../teacher/PageTracker';
 import { SubmissionDrawer, type DrawerScope } from '../teacher/SubmissionDrawer';
 import { ClassQR } from '../teacher/ClassQR';
+import { TeacherNotes } from '../teacher/TeacherNotes';
 import { OFFLINE } from '../offline';
 import { Icon, Switch } from '../ui';
+import type { LessonMeta } from '../types';
 import { SHARE_VIEW, applyInput, noReplay, nodeAt, openShareWindow, pathOf, shareChannel, type ShareMsg, type ShareState } from './shareSync';
 
 const W = 1440, H = 900;
@@ -58,6 +63,59 @@ const ShareCanvas: React.FC<{ children: React.ReactNode; className: string; onMo
     </div>
   );
 };
+
+/**
+ * The LMS shows this link in a small frame ("Slide bài giảng"): the slide and nothing to click in it.
+ * `paged` (signed in with the teacher's preview ticket): every page, whole, with a back and a next button. Without a ticket: only the cover.
+ */
+export const LessonPreview: React.FC<{ lesson: LessonMeta; slides: SlideRegistry; paged?: boolean }> = ({ lesson, slides, paged }) => {
+  const cover = Math.max(0, lesson.steps.findIndex((s) => s.kind === 'cover'));
+  const [idx, setIdx] = useState(cover);
+  const step = lesson.steps[idx];
+  const last = lesson.steps.length - 1;
+  const move = useCallback((by: number) => setIdx((at) => Math.max(0, Math.min(last, at + by))), [last]);
+  useEffect(() => {
+    if (!paged) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') move(1);
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') move(-1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [paged, move]);
+  const SlideComp = slides[step.key] || (step.kind === 'divider' ? DividerSlide : CoverSlide);
+  return (
+    <>
+      <ShareCanvas className="share-view" onMove={() => undefined}>
+        {/* data-no-mirror hides buttons: only the cover's start button, an exercise keeps its options in view */}
+        <div className="share-slide" data-no-mirror={step.kind === 'cover' ? '' : undefined} inert>
+          <div className="slide" key={step.key}>
+            {step.kind !== 'cover' && step.kind !== 'divider' && step.head && !step.head.custom && <PreviewHead step={step} />}
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              <SlideComp step={step} lesson={lesson} build={(step.builds || 1) - 1} revealed={false} view="teacher" onStart={() => undefined} />
+            </div>
+          </div>
+        </div>
+      </ShareCanvas>
+      {paged && (
+        <nav className="preview-nav" aria-label="Lật trang">
+          <button type="button" aria-label="Trang trước" disabled={idx === 0} onClick={() => move(-1)}>‹</button>
+          <span>{idx + 1} / {last + 1}</span>
+          <button type="button" aria-label="Trang sau" disabled={idx === last} onClick={() => move(1)}>›</button>
+        </nav>
+      )}
+    </>
+  );
+};
+
+const PreviewHead: React.FC<{ step: LessonMeta['steps'][number] }> = ({ step }) => (
+  <div style={{ padding: '24px 34px 0', flex: 'none' }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px 0 3px', borderRadius: 999, background: '#fdf1f1' }}><span className="num" style={{ width: 20, height: 20, fontSize: 11 }}>{step.stage}</span><span style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: '#b0262e' }}>{step.head?.chip}</span></span>
+    <h1 style={{ margin: '8px 0 0', fontSize: 34, lineHeight: 1.2, fontWeight: 800, color: '#3b3d54', letterSpacing: '-.01em' }}>{step.head?.pre} {step.head?.key && <span className="hl">{step.head.key}</span>}</h1>
+  </div>
+);
 
 /** Phone (portrait, narrow): students get a one-column layout instead of the scaled 16:9 canvas. */
 const PHONE_MQ = '(max-width: 760px)';
@@ -107,7 +165,9 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   const isT = view === 'teacher';
   // Teacher-only steps (solutions…) exist only in teacher view.
   // Lessons with studentActivitiesOnly: students get only the exercise steps.
-  const steps = React.useMemo(() => (isT ? lesson.steps : lesson.steps.filter((s) => !s.teacherOnly && (!lesson.studentActivitiesOnly || s.kind === 'activity'))), [isT, lesson.steps, lesson.studentActivitiesOnly]);
+  // After class, opened from one exercise on superLMS: only that exercise.
+  const onlyStep = room.redo && room.student?.exercises ? room.exercise : '';
+  const steps = React.useMemo(() => (onlyStep ? lesson.steps.filter((s) => s.key === onlyStep) : isT ? lesson.steps : lesson.steps.filter((s) => !s.teacherOnly && (!lesson.studentActivitiesOnly || s.kind === 'activity'))), [isT, onlyStep, lesson.steps, lesson.studentActivitiesOnly]);
   const idxOf = useCallback((key?: string) => Math.max(0, steps.findIndex((s) => s.key === key)), [steps]);
   const hasStep = useCallback((key?: string) => steps.some((s) => s.key === key), [steps]);
 
@@ -157,6 +217,9 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   const [newClass, setNewClass] = useState('');
   const [classMsg, setClassMsg] = useState('');
   const [qrOpen, setQrOpen] = useState(false);
+  const [endOpen, setEndOpen] = useState(false);
+  const askEnd = useCallback(() => setEndOpen(true), []);
+  const closeEnd = useCallback(() => setEndOpen(false), []);
   const [theme, setThemeState] = useState<'light' | 'dark'>(readTheme);
   const [offBusy, setOffBusy] = useState(false);
   const setTheme = (t: 'light' | 'dark') => { setThemeState(t); try { localStorage.setItem(LS_THEME, t); } catch { /* ignore */ } };
@@ -185,11 +248,16 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   // "Khóa bước" (pacing): control.gate = index in lesson.steps of the last step students may open (null = Tự do).
   const gate = typeof control.gate === 'number' && Number.isInteger(control.gate) ? control.gate : null;
   const allIdx = (key: string) => lesson.steps.findIndex((s) => s.key === key);
-  const lockedMark = (key: string) => gate !== null && allIdx(key) > gate; // shown to everyone
-  const blocked = (key: string) => !isT && lockedMark(key); // teachers are never locked
+  // Class opened from the LMS: an exercise opens when the teacher presses "Bắt đầu bài", whatever slide is on screen.
+  const lmsLive = room.lmsClass && !room.redo;
+  const opened = control.live && !classOver(control.live) ? control.live.opened : [];
+  const classEnded = lmsLive && !isT && room.role === 'student' && Boolean(control.live) && classOver(control.live);
+  const paced = lmsLive || gate !== null;
+  const lockedMark = (key: string) => (lmsLive ? Boolean(lesson.steps[allIdx(key)]?.tracking) && !opened.includes(key) : gate !== null && allIdx(key) > gate); // shown to everyone
+  const blocked = (key: string) => !isT && !(lmsLive && room.role === 'teacher') && lockedMark(key); // teachers are never locked
   const gateStep = gate !== null ? lesson.steps[Math.min(gate, lesson.steps.length - 1)] : null;
   // Last step of the visible list that students may open.
-  const gateLocal = gate === null ? steps.length - 1 : steps.reduce((m, s, k) => (allIdx(s.key) <= gate ? k : m), 0);
+  const gateLocal = lmsLive ? idxOf(opened[opened.length - 1]) : gate === null ? steps.length - 1 : steps.reduce((m, s, k) => (allIdx(s.key) <= gate ? k : m), 0);
   const go = useCallback((i: number, atEnd = false) => {
     const j = Math.max(0, Math.min(steps.length - 1, i));
     if (blocked(steps[j].key)) { room.showToast('Bước này chưa mở. Thầy cô sẽ mở khi cả lớp sẵn sàng.'); setMapOpen(false); return; }
@@ -198,7 +266,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
     setBuilds((b) => ({ ...b, [target.key]: atEnd ? (target.builds || 1) - 1 : 0 }));
     setMapOpen(false); setGearOpen(false); setNotesOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [steps, gate, isT]);
+  }, [steps, gate, isT, lmsLive, opened.join()]);
   const advance = useCallback(() => {
     if (build < nB - 1) setBuilds((b) => ({ ...b, [step.key]: build + 1 }));
     else if (stepIdx < steps.length - 1) go(stepIdx + 1);
@@ -215,6 +283,8 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   useEffect(() => {
     if (!isT || SHARE_VIEW || teacherSynced.current || !control.updatedAt) return;
     teacherSynced.current = true;
+    // "Xem" on one exercise in the LMS shows that exercise; a class being taught stays where it is.
+    if (room.exerciseFresh && hasStep(room.exercise) && !opened.length) { setStepIdx(idxOf(room.exercise)); return; }
     if (control.teacherStep) { setStepIdx(idxOf(control.teacherStep)); setBuilds((b) => ({ ...b, [control.teacherStep]: control.build || 0 })); }
   }, [isT, control.updatedAt, control.teacherStep, control.build, idxOf]);
   useEffect(() => {
@@ -239,25 +309,29 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   // Student: the teacher opened more steps → toast, and with "Theo giáo viên" move to the newly opened step.
   // A student sitting on a step that is (now) locked — late join, reload, gate moved back — goes to the gate step.
   // Counted on the student's own step list, so opening a teacher-only / theory step is not news to students.
-  const openCount = gate === null ? steps.length : steps.filter((s) => allIdx(s.key) <= gate).length;
+  const openCount = lmsLive ? opened.length : gate === null ? steps.length : steps.filter((s) => allIdx(s.key) <= gate).length;
   const prevOpen = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (isT || !control.updatedAt) return;
     const before = prevOpen.current;
     prevOpen.current = openCount;
-    if (gate !== null && blocked(step.key)) { if (!blocked(steps[gateLocal].key)) setStepIdx(gateLocal); return; }
-    if (before === undefined || gate === null) return;
+    // Opened from one exercise on superLMS: start on it, then follow the class as usual.
+    if (before === undefined && lmsLive && room.exerciseFresh && opened.includes(room.exercise) && hasStep(room.exercise)) { setStepIdx(idxOf(room.exercise)); return; }
+    if (paced && blocked(step.key)) { if (!blocked(steps[gateLocal].key)) setStepIdx(gateLocal); return; }
+    // Joining late: the exercise the class is on, not the one this student had open before.
+    if (before === undefined && lmsLive && opened.length) { if (!hasStep(control.teacherStep) || blocked(control.teacherStep)) setStepIdx(gateLocal); return; }
+    if (before === undefined || !paced) return;
     if (openCount > before) {
       room.showToast(`GV vừa mở: ${steps[gateLocal]?.name || ''}`);
       if (follow) { setStepIdx(gateLocal); setBuilds((b) => ({ ...b, [steps[gateLocal].key]: 0 })); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isT, gate, control.updatedAt, step.key]);
+  }, [isT, gate, openCount, control.updatedAt, step.key]);
 
   // Invitation (students)
   const inv = control.invitation;
   const inviteFresh = inv && (!control.stepAt || inv.at >= control.stepAt || control.teacherStep === inv.stepKey);
-  const inviteShown = !isT && !present && inv && inviteFresh && !dismissed.includes(inv.id) && inv.stepKey !== step.key && hasStep(inv.stepKey);
+  const inviteShown = !isT && !present && inv && inviteFresh && !dismissed.includes(inv.id) && inv.stepKey !== step.key && hasStep(inv.stepKey) && !blocked(inv.stepKey);
   const dismiss = (id: string) => {
     const next = [...dismissed.slice(-20), id];
     setDismissed(next);
@@ -274,6 +348,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
       const tag = el?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
       if (canQR && isT && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'q' || e.key === 'Q')) { setQrOpen((v) => !v); setGearOpen(false); return; }
+      if (endOpen) return;
       if (qrOpen) { if (e.key === 'Escape') setQrOpen(false); return; } // QR on the projector: no slide keys
       if (board === 'all') { if (e.key === 'Escape') { if (drawer) setDrawer(null); else setBoard(null); } return; } // full-screen class progress: no slide keys
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); advance(); }
@@ -291,7 +366,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [advance, retreat, isT, present, board, drawer, qrOpen, canQR, tool, textSize]);
+  }, [advance, retreat, isT, present, board, drawer, qrOpen, endOpen, canQR, tool, textSize]);
   useEffect(() => { if (!isT) setQrOpen(false); }, [isT]);
 
   // Phone: a new step starts at the top of the page
@@ -442,20 +517,28 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
     const own = s.tracking.parts.map((p) => room.mySubmission(key, p.id)).filter((x): x is NonNullable<typeof x> => Boolean(x));
     return pageStatus(indexSubmissions(own), s, 'demo');
   };
-  const teacherStepName = lesson.steps.find((s) => s.key === control.teacherStep)?.name || '';
-  const notes = step.notes || [];
+  // Nobody is teaching once the class has ended, or when the student redoes the lesson at home.
+  const teacherAt = classEnded || room.redo ? undefined : control.teacherStep;
+  const teacherStepName = lesson.steps.find((s) => s.key === teacherAt)?.name || '';
   const SlideComp = slides[step.key] || (step.kind === 'cover' ? CoverSlide : step.kind === 'divider' ? DividerSlide : null);
   const firstStageStep = steps.findIndex((s) => s.stage === 1);
   // Page counter: with a cover the cover is page 0; without one (students, activities only) count from 1.
   const pos = steps[0]?.kind === 'cover' ? stepIdx : stepIdx + 1;
   const total = steps[0]?.kind === 'cover' ? steps.length - 1 : steps.length;
   // Student whose current step is not open yet (only possible when nothing of theirs is open): a waiting card, not the exercise.
-  const waitAll = !isT && blocked(step.key);
+  const waitAll = !isT && (classEnded || blocked(step.key));
   // Done with the last open step while later ones are still locked.
-  const waitDone = !isT && gate !== null && !waitAll && stepIdx === gateLocal && stepIdx < steps.length - 1 && blocked(steps[stepIdx + 1].key) && (myStatus(step.key) || 'none') !== 'none';
+  const waitDone = !isT && paced && !waitAll && stepIdx === gateLocal && stepIdx < steps.length - 1 && blocked(steps[stepIdx + 1].key) && (myStatus(step.key) || 'none') !== 'none';
   const flatMap = !isT && Boolean(lesson.studentActivitiesOnly);
-  const tTalk = !isT && control.teacherStep && !hasStep(control.teacherStep) ? teacherStepName : '';
-  const waitCard = (
+  const tTalk = !isT && teacherAt && !hasStep(teacherAt) ? teacherStepName : '';
+  const handedIn = classEnded ? steps.filter((s) => (myStatus(s.key) || 'none') !== 'none').length : 0;
+  const waitCard = classEnded ? (
+    <div className="st-wait" role="status">
+      <span className="sl-waitic"><Icon name="check" size={24} stroke={2.6} /></span>
+      <b>Lớp đã kết thúc</b>
+      <small>{handedIn ? `Em đã làm ${handedIn}/${control.live?.opened.length} bài, kết quả đã gửi cho GV. ` : ''}Hết giờ học, em mở lại bài này từ superLMS để làm lại thêm 1 lần.</small>
+    </div>
+  ) : (
     <div className="st-wait" role="status">
       <span className="sl-waitic"><Icon name="lock" size={22} stroke={2.4} /></span>
       <b>GV đang giảng bài</b>
@@ -530,11 +613,11 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
   /* ---------------- phone (students): one column, nav at the thumb ---------------- */
   if (phone && !isT) {
     const code = codes[step.key];
-    const tStep = control.teacherStep && hasStep(control.teacherStep) ? control.teacherStep : null;
-    const tHere = tStep === step.key;
+    const tStep = teacherAt && hasStep(teacherAt) ? teacherAt : null;
+    const tHere = tStep === step.key && !waitAll;
     const nextS = steps[stepIdx + 1];
-    const nextBlocked = build >= nB - 1 && (!nextS || blocked(nextS.key));
-    const mainLabel = waitAll ? 'Chờ GV mở bài tập' : build < nB - 1 ? `Xem tiếp · ${build + 1}/${nB}` : !nextS ? 'Hết bài' : blocked(nextS.key) ? 'Chờ cô mở bước sau' : `Tiếp: ${codes[nextS.key] ? `${codes[nextS.key]} · ` : ''}${nextS.short || nextS.name}`;
+    const nextBlocked = classEnded || build >= nB - 1 && (!nextS || blocked(nextS.key));
+    const mainLabel = classEnded ? 'Lớp đã kết thúc' : waitAll ? 'Chờ GV mở bài tập' : build < nB - 1 ? `Xem tiếp · ${build + 1}/${nB}` : !nextS ? 'Hết bài' : blocked(nextS.key) ? 'Chờ GV mở bước sau' : `Tiếp: ${codes[nextS.key] ? `${codes[nextS.key]} · ` : ''}${nextS.short || nextS.name}`;
     const openStage = mapStage ?? step.stage;
     const kico = (th: boolean) => th
       ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" /><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" /></svg>
@@ -560,6 +643,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
           : tStep && (tHere
             ? (follow && <div className="ph-band ok" role="status"><span className="dot" /><span style={{ flex: 1 }}>Đang theo cô · slide tự chuyển</span></div>)
             : !blocked(tStep) && <div className="ph-band warn" role="status"><Icon name="clock" size={17} /><span style={{ flex: 1, minWidth: 0 }}>GV đang ở {codes[tStep] ? `${codes[tStep]} · ` : ''}{teacherStepName}</span><button onClick={() => { setFollow(true); go(idxOf(tStep)); }}>Theo GV</button></div>)}
+        {room.redo && <RedoBar className="ph" />}
         {room.role !== 'teacher' && tTalk && !waitAll && <div className="ph-band" role="status"><span className="dot" /><span style={{ flex: 1, minWidth: 0 }}>GV đang giảng: {tTalk}</span></div>}
         <main className="ph-body" ref={phoneBody}>
           {waitDone && <div className="sl-wait ph-wait" role="status"><span className="sl-waitic"><Icon name="lock" size={18} stroke={2.4} /></span><div><b>Em đã xong phần được mở!</b><small>Thầy cô sẽ mở bước tiếp theo khi cả lớp sẵn sàng.</small></div></div>}
@@ -636,7 +720,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
             <div className="ph-scrim" onClick={() => setGearOpen(false)} aria-hidden="true" />
             <div className="ph-sheet short" role="dialog" aria-modal="true" aria-label="Cài đặt">
               <div className="ph-handle" />
-              <div className="ph-shead"><div style={{ flex: 1 }}><b>Cài đặt</b>{room.student && <small>{room.student.name} · lớp {room.classCode}</small>}</div><button className="ph-ib" onClick={() => setGearOpen(false)} aria-label="Đóng"><Icon name="close" size={20} stroke={2.4} /></button></div>
+              <div className="ph-shead"><div style={{ flex: 1 }}><b>Cài đặt</b>{room.student && <small>{room.student.name} · lớp {room.className}</small>}</div><button className="ph-ib" onClick={() => setGearOpen(false)} aria-label="Đóng"><Icon name="close" size={20} stroke={2.4} /></button></div>
               <div className="ph-list">
                 <div className="ph-set"><div><b>Theo giáo viên</b><small>Tự chuyển khi cô mở trang mới</small></div><Switch on={follow} onChange={() => setFollow(!follow)} label="Theo giáo viên" /></div>
                 <div className="ph-set"><div><b>Cỡ chữ</b><small>Chữ trong bài to hơn</small></div><div className="seg"><button className={big ? '' : 'on'} onClick={() => setBig(false)}>Vừa</button><button className={big ? 'on' : ''} onClick={() => setBig(true)}>Lớn</button></div></div>
@@ -713,7 +797,8 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
           <>
             {room.role === 'teacher' && <span className="gvpill" style={{ background: '#f1ecfd', color: '#5631b8' }}>Đang xem như học sinh</span>}
             {room.role !== 'teacher' && tTalk && <span className="gvpill" title="GV đang giảng phần lý thuyết"><span className="pdot" />GV đang giảng: {tTalk}</span>}
-            {room.role !== 'teacher' && control.teacherStep && hasStep(control.teacherStep) && <button className="gvpill" style={{ border: 0 }} onClick={() => go(idxOf(control.teacherStep))} title="Đi tới bước giáo viên đang mở"><span className="pdot" />GV đang ở: {teacherStepName}</button>}
+            {room.role !== 'teacher' && teacherAt && hasStep(teacherAt) && <button className="gvpill" style={{ border: 0 }} onClick={() => go(idxOf(teacherAt))} title="Đi tới bước giáo viên đang mở"><span className="pdot" />GV đang ở: {teacherStepName}</button>}
+            {room.redo && <RedoBar />}
             <button className="ibtn" onClick={retreat} disabled={stepIdx === 0 && build === 0} aria-label="Lùi"><Icon name="left" stroke={2.4} /></button>
             <button className="ibtn" onClick={advance} disabled={build >= nB - 1 && (stepIdx === steps.length - 1 || blocked(steps[stepIdx + 1].key))} aria-label="Tiếp"><Icon name="right" stroke={2.4} /></button>
             {room.role === 'teacher' && <button className="btn btn-sm btn-soft" onClick={() => room.setViewAsStudent(false)}><Icon name="shield" size={16} />Về giáo viên</button>}
@@ -722,8 +807,8 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
         {isT && (
           <>
             {!OFFLINE && control.paused && <span className="gvpill" style={{ background: '#fdf1f1', color: '#b0262e' }}><span className="rdot" />Lớp đang tạm khóa</span>}
-            {!OFFLINE && gateStep && <span className="gvpill" style={{ background: '#fdf5e4', color: '#946207' }}><Icon name="lock" size={15} />HS mở tới: {gateStep.short || gateStep.name}</span>}
-            <span className="gvpill" style={{ background: '#eef2fb', color: '#3c62b8' }}>{OFFLINE ? 'Bản offline' : `Lớp ${room.classCode || '—'} · ${room.students.length} HS`}</span>
+            {!OFFLINE && !lmsLive && gateStep && <span className="gvpill" style={{ background: '#fdf5e4', color: '#946207' }}><Icon name="lock" size={15} />HS mở tới: {gateStep.short || gateStep.name}</span>}
+            <span className="gvpill class-pill" title={room.className} style={{ background: '#eef2fb', color: '#3c62b8' }}>{OFFLINE ? 'Bản offline' : `Lớp ${room.className || '—'} · ${room.students.length} HS`}</span>
             {!OFFLINE && <button className={`btn btn-sm${board === 'all' ? ' btn-red' : ''}`} onClick={() => { setBoard(board === 'all' ? null : 'all'); setTracker(null); setNotesOpen(false); }}><Icon name="grid" size={16} />Tiến độ lớp</button>}
             {!OFFLINE && <button className="btn btn-sm btn-soft" onClick={() => { room.setViewAsStudent(true); setBoard(null); setTracker(null); setDrawer(null); }}><Icon name="eye" size={16} />Xem như học sinh</button>}
           </>
@@ -755,7 +840,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
                       <span className="mname" style={{ flex: 1 }}>{s.name}</span>
                       {s.sub && st && st !== 'none' && <span style={{ fontWeight: 800, color: STATUS_META[st].color }}>{STATUS_META[st].icon}</span>}
                       {lockedMark(s.key) && <span className="maplock"><Icon name="lock" size={12} stroke={2.4} />Chưa mở</span>}
-                      {control.teacherStep === s.key && !isT && <span className="tag" style={{ background: '#fdf5e4', color: '#946207' }}>GV đang ở đây</span>}
+                      {teacherAt === s.key && !isT && <span className="tag" style={{ background: '#fdf5e4', color: '#946207' }}>GV đang ở đây</span>}
                       <span className={`kico ${s.kind === 'theory' ? 'th' : 'wr'}`} title={s.kind === 'theory' ? 'Lý thuyết' : 'Có bài tập'} aria-label={s.kind === 'theory' ? 'Lý thuyết' : 'Có bài tập'}>
                         {s.kind === 'theory'
                           ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" /><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" /></svg>
@@ -873,7 +958,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
               })}
             </div>
           </div>}
-          {!OFFLINE && <TeacherPanel step={step} stepIndex={stepIdx} build={build} builds={nB} pollPart={pollPart} setPollPart={setPollPart}
+          {!OFFLINE && <TeacherPanel onEndClass={askEnd} step={step} stepIndex={stepIdx} build={build} builds={nB} pollPart={pollPart} setPollPart={setPollPart}
             tools={{
               boardStageOn: board === 'stage',
               mirrorOn: tracker?.key === step.key,
@@ -889,8 +974,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
           {notesOpen && (
             <div className="pop" style={{ left: OFFLINE ? 785 : 300, bottom: OFFLINE ? 72 : 252, width: 600, zIndex: 35, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span style={{ fontSize: 18, fontWeight: 800, color: '#3b3d54', flex: 1 }}>Notes · {step.name}</span><span className="tag" style={{ background: '#f7f7f5', color: '#6b6d82' }}>phím N</span><button className="ibtn" onClick={() => setNotesOpen(false)} aria-label="Đóng notes"><Icon name="close" stroke={2.4} /></button></div>
-              {notes.length === 0 && <div style={{ fontSize: 15, color: '#6b6d82' }}>Bước này chưa có ghi chú. Thêm `notes` cho bước trong meta.ts.</div>}
-              {notes.map((n) => <div key={n.title}><div className="tl" style={{ color: '#d63a43', marginBottom: 3 }}>{n.title}</div><div style={{ fontSize: 15, lineHeight: 1.55, color: '#3b3d54' }}>{n.text}</div></div>)}
+              <TeacherNotes stepKey={step.key} />
             </div>
           )}
           {picker && (
@@ -943,6 +1027,7 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
               <button title="Xóa hết ghi chú trên slide này" onClick={() => { setInk((k) => k.filter((x) => x.step !== step.key)); setEditing(null); }}><Icon name="trash" size={15} />Xóa hết</button>
             </div>
             </>}
+            {isT && lmsLive && !OFFLINE && <LiveButtons step={step} compact onEnd={askEnd} />}
             <button className="btn btn-sm btn-red" style={{ height: 34 }} onClick={() => { setPresent(false); setTool('none'); }}>Thoát (Esc)</button>
           </div>
           {tool === 'spot' && <div style={{ position: 'absolute', left: 0, top: 45, width: W, height: 810, zIndex: 46, pointerEvents: 'none', background: `radial-gradient(circle 170px at ${spot.x}px ${spot.y}px, transparent 0, transparent 165px, rgba(10,10,16,.72) 172px)` }} />}
@@ -1015,6 +1100,8 @@ export const LessonPlayer: React.FC<{ slides: SlideRegistry }> = ({ slides }) =>
       )}
 
       {qrOpen && isT && <ClassQR onClose={() => setQrOpen(false)} />}
+      {isT && <LiveNotice />}
+      {endOpen && isT && <EndClassDialog onClose={closeEnd} />}
 
       {room.toast && (
         <div style={{ position: 'absolute', left: '50%', top: 76, zIndex: 90, background: '#3b3d54', color: '#fff', borderRadius: 14, padding: '12px 18px', fontSize: 14.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10, animation: 'toastIn .3s both', transform: 'translateX(-50%)', boxShadow: '0 18px 40px -18px rgba(40,42,60,.6)' }}>

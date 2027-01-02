@@ -9,9 +9,12 @@ import type { SlideProps } from '../../kit/slides';
 import { useActivity } from '../../kit/activities/useActivity';
 import { WorkPicker } from '../../kit/activities/WorkPicker';
 import { useClassroom } from '../../kit/ClassroomProvider';
-import type { GradeCriteria, GradeItem } from '../../kit/types';
+import type { GradeCriteria, GradeItem, GradeResult } from '../../kit/types';
 import { RUBRIC_OF } from './meta';
 import { CONFETTI, CRITERIA4, type CritId, type Seg } from './logic';
+
+/** AI exercises show how many answers are right, the same count the LMS shows; one paragraph keeps its 1–5 score. */
+const rightCount = (res: GradeResult) => (res.items.length > 1 ? `${res.items.filter((x) => x.isCorrect).length}/${res.items.length} đúng` : `${res.score}/5`);
 
 /* ---- text with marks ---------------------------------------------------------------- */
 export const Segs: React.FC<{ segs: Seg[]; className?: string }> = ({ segs, className }) => (
@@ -198,7 +201,7 @@ export function useAiSet(props: SlideProps, items: AiItem[], burst: () => void) 
     const a = await act.submit({
       answer: { ...answer, crit: Object.fromEntries(res.items.map((r) => [r.id, r.criteria])) },
       lines: items.map((it) => ({ id: it.id, label: it.label, value: it.answer, correct: !!by.get(it.id)?.isCorrect, feedback: by.get(it.id)?.feedback, suggestion: by.get(it.id)?.suggestion })),
-      isCorrect: pass, score: res.score, maxScore: 5, scoreDisplay: `${res.score}/5`,
+      isCorrect: pass, score: res.score, maxScore: 5, scoreDisplay: rightCount(res),
       ai: { score: res.score, maxScore: 5, ideas: res.ideas, grammar: res.grammar, vocabulary: res.vocabulary },
       models,
     });

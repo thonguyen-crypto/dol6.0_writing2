@@ -100,9 +100,27 @@ export interface Student {
   id: string;
   name: string;
   classCode: string;
+  /** LMS class name, e.g. "Offline-IELTS-6.0-…" (empty when joined by class code) */
+  className?: string;
   /** Step the student has open now */
   stepKey?: string;
+  firstSeen?: string;
   lastSeen?: string;
+  /** After-class attempt: all exercises open, handed in once (submittedAt). */
+  redo?: boolean;
+  submittedAt?: string;
+  /** After-class attempt when superLMS has one exercise per step: the exercises opened again, and those handed in. */
+  exercises?: string[];
+  handedIn?: string[];
+}
+
+/** Live class of an LMS room; absent until the teacher starts an exercise. */
+export interface LiveState {
+  phase: 'live' | 'ended';
+  startedAt: string;
+  endedAt?: string;
+  /** Exercises the teacher has started, in order */
+  opened: string[];
 }
 
 /** One readable row of an attempt: what was asked and what the student answered. */
@@ -171,6 +189,7 @@ export interface ControlState {
   gate?: number | null;
   /** The gate follows the teacher's step forward. */
   gateAuto?: boolean;
+  live?: LiveState;
   revealed: Record<string, boolean>;
   invitation: { id: string; stepKey: string; at: string } | null;
   /** When the teacher last changed step (an older invitation is no longer shown) */

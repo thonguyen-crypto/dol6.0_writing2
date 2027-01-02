@@ -13,7 +13,7 @@ export const ProgressBoard: React.FC<{
   onOpenPage: (key: string) => void;
   onOpenStudent: (studentId: string) => void;
 }> = ({ mode, stage, currentKey, onClose, onOpenPage, onOpenStudent }) => {
-  const { lesson, codes, students, index, classCode } = useClassroom();
+  const { lesson, codes, students, index, classCode, lmsClass, className } = useClassroom();
   const steps = lesson.steps.filter((s) => (mode === 'stage' ? s.stage === stage && (s.kind === 'activity' || s.kind === 'theory') : s.kind === 'activity'));
   const tracked = steps.filter((s) => s.tracking);
   const stageInfo = lesson.stages.find((s) => s.n === stage);
@@ -34,7 +34,7 @@ export const ProgressBoard: React.FC<{
   return (
     <div className="pop" style={{ left: 24, top: 82, width: 998, height: 562, zIndex: 30, padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <span style={{ fontSize: 20, fontWeight: 800, color: '#3b3d54', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{mode === 'stage' ? `Tiến độ Chặng ${stage} · ${stageInfo?.name || ''}` : `Bảng tiến độ lớp ${classCode}`}</span>
+        <span style={{ fontSize: 20, fontWeight: 800, color: '#3b3d54', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{mode === 'stage' ? `Tiến độ Chặng ${stage} · ${stageInfo?.name || ''}` : `Bảng tiến độ lớp ${className}`}</span>
         <div style={{ flex: 1 }} />
         <button className="ibtn" onClick={onClose} aria-label="Đóng bảng tiến độ"><Icon name="close" stroke={2.4} /></button>
       </div>
@@ -50,7 +50,7 @@ export const ProgressBoard: React.FC<{
         </div>
       )}
       {students.length === 0 ? (
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b6d82', fontSize: 15 }}>Chưa có học sinh vào lớp {classCode}. Học sinh đăng nhập bằng họ tên + mã lớp.</div>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b6d82', fontSize: 15 }}>{lmsClass ? 'Chưa có học viên vào lớp. Học viên bấm Làm bài trên superLMS để vào.' : `Chưa có học sinh vào lớp ${classCode}. Học sinh đăng nhập bằng họ tên + mã lớp.`}</div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: cols, alignItems: 'center', rowGap: 6, columnGap: 2, fontSize: 13, overflow: 'auto', flex: 1, minHeight: 0, alignContent: 'start', paddingRight: 4 }}>
           <span style={{ position: 'sticky', top: 0, background: '#fff', alignSelf: 'stretch', zIndex: 2 }} />

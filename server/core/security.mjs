@@ -60,8 +60,9 @@ export function createSecurity({ production = false, env = process.env, now = Da
       || (req.method === 'DELETE' && route.startsWith('/class-codes/'))
       || (req.method === 'GET' && /^\/classroom\/[^/]+$/.test(route))
       || (req.method === 'PUT' && /^\/classroom\/[^/]+\/control$/.test(route))
+      || (req.method === 'POST' && /^\/classroom\/[^/]+\/live\/(start|end|reset)$/.test(route))
       || (req.method === 'PUT' && /^\/submissions\/[^/]+\/review$/.test(route))
-      || (req.method === 'GET' && route === '/offline-html');
+      || (req.method === 'GET' && (route === '/offline-html' || route === '/lesson-notes'));
   }
 
   function cookiesFor(req) {
@@ -125,6 +126,7 @@ export function createSecurity({ production = false, env = process.env, now = Da
       // Counted per device address. req.ip is the visitor's own address when the app runs behind the deploy proxy
       // (server.ts sets 'trust proxy' from TRUST_PROXY, default 1 hop); without that every visitor shared the proxy's address.
       // A whole class (often a whole centre) shares one Wi-Fi address, so students get 500 tries / 15 min per address.
+      // The password endpoint gets the strict budget; ticket and student logins share the class-sized one.
       const teacher = req.originalUrl.split('?')[0] === '/api/auth/teacher';
       if (!allowed(`login:${teacher}:${req.ip || req.socket.remoteAddress}`, teacher ? 30 : 500, 15 * 60000)) return res.status(429).json({ error: 'Quá nhiều lần đăng nhập. Vui lòng thử lại sau.' });
       next();
@@ -138,7 +140,7 @@ export function createSecurity({ production = false, env = process.env, now = Da
         if (origin && origin !== expected) return res.status(403).json({ code: 'ORIGIN_NOT_ALLOWED', error: 'Request origin is not allowed.' });
         if (req.method !== 'DELETE' && !req.is('application/json')) return res.status(415).json({ error: 'JSON required.' });
       }
-      const publicRoute = (req.method === 'GET' && ['/health', '/lesson', '/auth/session'].includes(req.path)) || (req.method === 'POST' && ['/students/login', '/class-codes/validate', '/auth/teacher', '/auth/logout'].includes(req.path));
+      const publicRoute = (req.method === 'GET' && ['/health', '/lesson', '/auth/session', '/auth/config'].includes(req.path)) || (req.method === 'POST' && ['/students/login', '/class-codes/validate', '/auth/teacher', '/auth/ticket', '/auth/logout'].includes(req.path));
       if (publicRoute) return next();
       const session = read(req);
       if (!session) {

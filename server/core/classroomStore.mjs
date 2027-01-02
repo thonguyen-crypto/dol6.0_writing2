@@ -1,6 +1,6 @@
 // SQLite store for one lesson app (better-sqlite3, WAL): students, submissions, per-class live control state,
-// and LMS tickets (kept for the LMS link, which the Lesson 1 app already uses; unused here until that link is added).
-// Same functions and same results as the old JSON-file store, so server.ts did not change.
+// and LMS tickets ({ id, env }, or { env, exercises: { step: id } } when each step is its own LMS exercise). Tickets never go to a browser.
+// Same functions and same results as the old JSON-file store.
 //
 // - The database sits next to the old file: DATA_DIR/classroom.sqlite (filePath stays DATA_DIR/classroom.json).
 // - Rows keep the item as JSON in `data`, plus the columns we look things up by (class code, student id).
@@ -13,6 +13,7 @@
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { isRedoId } from './live.mjs';
 
 const normalize = (code) => String(code || '').trim().toUpperCase();
 const mapOf = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
@@ -96,6 +97,9 @@ export function createClassroomStore({ filePath, firstStep = '', dbPath = databa
     control: db.prepare('SELECT data FROM controls WHERE class_code = ?'),
     saveControl: db.prepare('INSERT INTO controls (class_code, data) VALUES (?, ?) ON CONFLICT (class_code) DO UPDATE SET data = excluded.data'),
     removeControl: db.prepare('DELETE FROM controls WHERE class_code = ?'),
+    removeTicketsOfClass: db.prepare('DELETE FROM tickets WHERE student_id IN (SELECT id FROM students WHERE class_code = ?)'),
+    removeStudentsOfClass: db.prepare('DELETE FROM students WHERE class_code = ?'),
+    removeSubmissionsOfClass: db.prepare('DELETE FROM submissions WHERE class_code = ?'),
     ticket: db.prepare('SELECT data FROM tickets WHERE student_id = ?'),
     saveTicket: db.prepare('INSERT INTO tickets (student_id, data) VALUES (?, ?) ON CONFLICT (student_id) DO UPDATE SET data = excluded.data'),
     teacherTicket: db.prepare('SELECT data FROM teacher_tickets WHERE class_code = ?'),
@@ -131,6 +135,18 @@ export function createClassroomStore({ filePath, firstStep = '', dbPath = databa
     return next;
   });
 
+  const addExerciseTickets = db.transaction((studentId, env, exercises) => {
+    const known = parse(q.ticket.get(studentId));
+    q.saveTicket.run(studentId, JSON.stringify({ env, exercises: { ...(known?.env === env ? known.exercises : {}), ...exercises } }));
+  });
+
+  const resetClass = db.transaction((code) => {
+    q.removeTicketsOfClass.run(code);
+    q.removeStudentsOfClass.run(code);
+    q.removeSubmissionsOfClass.run(code);
+    q.removeControl.run(code);
+  });
+
   return {
     /** Everything, in the old file's shape (for checks and exports; the server does not use it). */
     async read() {
@@ -155,11 +171,12 @@ export function createClassroomStore({ filePath, firstStep = '', dbPath = databa
     async updateSubmission(id, change) {
       return updateSubmission(id, change);
     },
+    /** The work done in class. The after-class attempt goes to the LMS, not to the teacher's class screens. */
     async getClassroom(classCode) {
       const code = normalize(classCode);
       return {
-        students: all(q.studentsOfClass, code),
-        submissions: all(q.submissionsOfClass, code),
+        students: all(q.studentsOfClass, code).filter((s) => !isRedoId(s.id)),
+        submissions: all(q.submissionsOfClass, code).filter((s) => !isRedoId(s.studentId)),
         control: parse(q.control.get(code)) || defaultControl(firstStep),
       };
     },
@@ -176,13 +193,20 @@ export function createClassroomStore({ filePath, firstStep = '', dbPath = databa
     async updateControl(classCode, change) {
       return updateControl(classCode, change);
     },
+    /** Everything the class did here, so a demo class can be taught again from the start. */
+    async resetClass(classCode) {
+      resetClass(normalize(classCode));
+    },
     async removeClass(classCode) {
       q.removeControl.run(normalize(classCode));
       return true;
     },
-    // LMS link (same names as the Lesson 1 app). Tickets never go to a browser.
     async setTicket(studentId, ticket) {
       q.saveTicket.run(studentId, JSON.stringify(ticket));
+    },
+    /** One ticket per exercise: the ones already known stay, the student may open the exercises one by one. */
+    async addExerciseTickets(studentId, env, exercises) {
+      addExerciseTickets(studentId, env, exercises);
     },
     async getTicket(studentId) {
       return parse(q.ticket.get(studentId));

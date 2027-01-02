@@ -1,6 +1,11 @@
 /* Login: same look as the DOL lesson apps on main (DOL App Kit v1.1 · dol-* components).
-   Students join with name + class code; teachers use the server password. */
-import React, { useState } from 'react';
+   Opened from the LMS, nobody sees this screen: the DOL SDK ticket signs the user in.
+   Opened directly: students join with name + class code (classroom QR); teachers sign in with
+   their DOL Google account through the SDK. The password form only shows when the server has
+   TEACHER_PASSWORD set (local dev). */
+import React, { useEffect, useState } from 'react';
+import { api } from '../api';
+import { canStaffLogin, staffLogin } from '../dolGame';
 
 /** Class code from the QR the teacher projects (…/?code=DOL-2026). */
 const codeFromLink = () => {
@@ -12,14 +17,17 @@ const codeFromLink = () => {
 import { useClassroom } from '../ClassroomProvider';
 
 export const Login: React.FC = () => {
-  const { lesson, loginStudent, loginTeacher } = useClassroom();
+  const { lesson, loginStudent, loginTeacher, launchError } = useClassroom();
   const [tab, setTab] = useState<'student' | 'teacher'>('student');
   const [name, setName] = useState('');
   const [linkCode] = useState(codeFromLink);
   const [code, setCode] = useState(linkCode);
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(launchError);
   const [busy, setBusy] = useState(false);
+  const [google] = useState(canStaffLogin);
+  const [passwordLogin, setPasswordLogin] = useState(false);
+  useEffect(() => { api.authConfig().then((c) => setPasswordLogin(c.passwordLogin)).catch(() => undefined); }, []);
 
   // "Discuss Both Views" → Discuss + highlighted "Both Views" (as on main).
   const [first, ...rest] = lesson.title.split(' ');
@@ -80,11 +88,25 @@ export const Login: React.FC = () => {
               </>
             ) : (
               <>
-                <label className="dol-field">
-                  <span className="dol-label">Mật khẩu giáo viên</span>
-                  <input className="dol-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Nhập mật khẩu giáo viên..." autoComplete="current-password" required />
-                </label>
-                <button type="submit" className="dol-btn is-primary is-block" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập Chế độ Giáo viên →'}</button>
+                {google && (
+                  <button type="button" className="dol-btn is-primary is-block" onClick={() => { setBusy(true); staffLogin(); }} disabled={busy}>
+                    {busy ? 'Đang chuyển sang Google…' : 'Đăng nhập với Google (tài khoản DOL) →'}
+                  </button>
+                )}
+                {passwordLogin && (
+                  <>
+                    <label className="dol-field">
+                      <span className="dol-label">Mật khẩu giáo viên</span>
+                      <input className="dol-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Nhập mật khẩu giáo viên..." autoComplete="current-password" required />
+                    </label>
+                    <button type="submit" className={`dol-btn ${google ? '' : 'is-primary '}is-block`} disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập bằng mật khẩu →'}</button>
+                  </>
+                )}
+                <p className="dol-caption" style={{ margin: 0, textAlign: 'center' }}>
+                  {google || passwordLogin
+                    ? 'Mở bài từ teacher.dolenglish.vn thì vào thẳng, không cần đăng nhập.'
+                    : 'Thầy cô mở bài từ teacher.dolenglish.vn để vào chế độ Giáo viên.'}
+                </p>
               </>
             )}
           </form>

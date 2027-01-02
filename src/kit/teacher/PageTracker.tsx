@@ -148,7 +148,7 @@ export const PageTracker: React.FC<{
                         {missing.map((r) => <StatusTag key={r.student.id} status="none" label={r.student.name} />)}
                       </div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <button className="btn btn-sm btn-purple" onClick={() => void invite()}><Icon name="send" size={15} stroke={2.3} />Mời cả lớp vào trang này</button>
+                        {!room.lmsClass && <button className="btn btn-sm btn-purple" onClick={() => void invite()}><Icon name="send" size={15} stroke={2.3} />Mời cả lớp vào trang này</button>}
                         <button className="btn btn-sm" onClick={copy}>Sao chép danh sách</button>
                       </div>
                       {inviteMsg && <span style={{ fontSize: 12.5, color: '#23703a', fontWeight: 700 }}>{inviteMsg}</span>}

@@ -1,5 +1,5 @@
 /* Browser API client. All calls use the HttpOnly session cookie set by the server. */
-import type { Attempt, ControlPatch, ControlState, GradeItem, GradeResult, Student, Submission, TeacherReview } from './types';
+import type { Attempt, ControlPatch, ControlState, GradeItem, GradeResult, NoteSection, Student, Submission, TeacherReview } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -22,10 +22,18 @@ async function call<T>(url: string, init?: RequestInit & { json?: unknown }): Pr
   return data as T;
 }
 
-export type SessionInfo = { role: null } | { role: 'teacher' } | { role: 'student'; student: Student; submissions: Submission[] };
+export type TeacherInfo = { name: string; email: string };
+export type SessionInfo =
+  | { role: null }
+  /** exercise: the one the LMS link is for, when superLMS has one exercise per step. */
+  | { role: 'teacher'; teacher?: TeacherInfo | null; classCode?: string; className?: string; exercise?: string }
+  | { role: 'student'; student: Student; submissions: Submission[]; exercise?: string };
 
 export const api = {
   session: () => call<SessionInfo>('/api/auth/session'),
+  authConfig: () => call<{ passwordLogin: boolean }>('/api/auth/config'),
+  /** fresh: the page was opened from a link, not reloaded. */
+  loginTicket: (ticketId: string, env: string, fresh: boolean, ve: string) => call<Exclude<SessionInfo, { role: null }>>('/api/auth/ticket', { method: 'POST', json: { ticketId, env, fresh, ve } }),
   loginStudent: (name: string, classCode: string) => call<{ student: Student; submissions: Submission[] }>('/api/students/login', { method: 'POST', json: { name, classCode } }),
   loginTeacher: (password: string) => call<{ ok: true }>('/api/auth/teacher', { method: 'POST', json: { password } }),
   logout: (role: 'student' | 'teacher') => call<{ ok: true }>('/api/auth/logout', { method: 'POST', json: { role } }),
@@ -37,11 +45,17 @@ export const api = {
   classroom: (code: string) => call<{ students: Student[]; submissions: Submission[]; control: ControlState }>(`/api/classroom/${encodeURIComponent(code)}`),
   control: (code: string) => call<ControlState>(`/api/classroom/${encodeURIComponent(code)}/control`),
   setControl: (code: string, patch: ControlPatch) => call<ControlState>(`/api/classroom/${encodeURIComponent(code)}/control`, { method: 'PUT', json: patch }),
+  startExercise: (code: string, stepKey: string) => call<{ control: ControlState; notice: string }>(`/api/classroom/${encodeURIComponent(code)}/live/start`, { method: 'POST', json: { stepKey } }),
+  endClass: (code: string) => call<{ control: ControlState; failed: string[]; closed: boolean }>(`/api/classroom/${encodeURIComponent(code)}/live/end`, { method: 'POST', json: {} }),
+  submitRedo: (stepKey: string) => call<{ student: Student }>('/api/redo/submit', { method: 'POST', json: { stepKey } }),
   position: (studentId: string, stepKey: string) => call<{ ok: true }>(`/api/students/${encodeURIComponent(studentId)}/position`, { method: 'PUT', json: { stepKey } }),
 
   submit: (id: string, stepKey: string, partId: string, attempt: Omit<Attempt, 'no' | 'at'>) =>
     call<Submission>(`/api/submissions/${encodeURIComponent(id)}`, { method: 'PUT', json: { stepKey, partId, attempt } }),
   review: (id: string, review: Omit<TeacherReview, 'at'>) => call<Submission>(`/api/submissions/${encodeURIComponent(id)}/review`, { method: 'PUT', json: review }),
+
+  /** Teacher notes per step key (teacher session only). */
+  lessonNotes: () => call<Record<string, NoteSection[]>>('/api/lesson-notes'),
 
   grade: (rubricId: string, items: GradeItem[]) => call<GradeResult>('/api/grade', { method: 'POST', json: { rubricId, items } }),
 };

@@ -11,6 +11,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- DOL platform SDK: sets window.DolGame when opened from an LMS ticket link (or after staff
+         Google login). Headless: the app draws its own login screen. Harmless when absent. -->
+    <script src="https://media.dolenglish.vn/public/exercise-teacher.js" data-auth-ui="headless"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

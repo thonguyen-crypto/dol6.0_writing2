@@ -4,7 +4,9 @@
    Teacher demo / "Xem như học sinh": activities run locally and nothing is saved. */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { applyGatePatch } from '../../server/core/gate.mjs';
-import { api, ApiError, subscribeClass } from './api';
+import { isLmsClass, redoHandedIn } from '../../server/core/live.mjs';
+import { api, ApiError, subscribeClass, type SessionInfo, type TeacherInfo } from './api';
+import { dolReady, getEnv, getTicketId, LMS_PREVIEW, SIBLING_TICKETS, staffLogout } from './dolGame';
 import { OFFLINE, OFFLINE_AI_MSG, OFFLINE_CLASS } from './offline';
 import { indexSubmissions, pageCodes, type SubIndex } from './tracking/tracking';
 import { submissionIdFor, type Attempt, type ControlPatch, type ControlState, type GradeItem, type GradeResult, type LessonMeta, type Role, type Student, type Submission, type TeacherReview } from './types';
@@ -27,7 +29,29 @@ interface ClassroomValue {
   /** Activities do not save (teacher demo or preview). */
   demo: boolean;
   student: Student | null;
+  /** Signed-in teacher from the DOL platform (null for the dev password login). */
+  teacher: TeacherInfo | null;
+  /** Why the LMS launch failed (shown on the login screen). */
+  launchError: string;
   classCode: string;
+  /** LMS class name when the room comes from the LMS, else the class code. */
+  className: string;
+  /** Room opened from the LMS: exercises open with "Bắt đầu bài", the class ends with "Kết thúc lớp". */
+  lmsClass: boolean;
+  /** Student doing the after-class attempt: everything open, nothing follows the teacher. */
+  redo: boolean;
+  /** superLMS has one exercise per step: the one this page was opened for ('' otherwise). */
+  exercise: string;
+  /** `exercise` was just opened from the LMS (not a reload): start there. */
+  exerciseFresh: boolean;
+  startExercise: (stepKey: string) => Promise<void>;
+  endClass: () => Promise<void>;
+  /** 'start' | 'end' while the request runs (ending waits for every student's result). */
+  liveBusy: '' | 'start' | 'end';
+  /** Something about the LMS the teacher must act on; stays until dismissed or solved. */
+  liveNotice: { text: string; retry: () => void } | null;
+  dismissLiveNotice: () => void;
+  submitRedo: () => Promise<string | null>;
   classCodes: string[];
   selectClass: (code: string) => void;
   createClass: (code: string) => Promise<string | null>;
@@ -64,6 +88,8 @@ export const useClassroom = () => {
 
 const emptyControl = (first: string): ControlState => ({ teacherStep: first, build: 0, paused: false, gate: null, gateAuto: false, revealed: {}, invitation: null, updatedAt: '' });
 const LS_CLASS = 'dol-kit-teacher-class';
+/** Opened from a link (LMS), not reloaded or reached with Back. */
+const openedFromLink = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate';
 
 export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.ReactNode }> = ({ lesson, children }) => {
   const first = lesson.steps[0]?.key || '';
@@ -73,6 +99,7 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
   const [role, setRole] = useState<Role>(OFFLINE ? 'teacher' : 'student');
   const [viewAsStudent, setViewAsStudent] = useState(false);
   const [student, setStudent] = useState<Student | null>(null);
+  const [exercise, setExercise] = useState({ key: '', fresh: false });
   const [classCodes, setClassCodes] = useState<string[]>([]);
   const [classCode, setClassCode] = useState(OFFLINE ? OFFLINE_CLASS : '');
   const [students, setStudents] = useState<Student[]>([]);
@@ -89,34 +116,79 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
     toastTimer.current = window.setTimeout(() => setToast(''), 2800);
   }, []);
 
-  const toLogin = useCallback(() => {
-    setPhase('login');
-    setStudent(null);
-    setSubmissions([]);
+  const [teacher, setTeacher] = useState<TeacherInfo | null>(null);
+  const [launchError, setLaunchError] = useState('');
+  const [lmsName, setLmsName] = useState<{ code: string; name: string } | null>(null);
+  const [liveBusy, setLiveBusy] = useState<'' | 'start' | 'end'>('');
+  const [liveNotice, setLiveNotice] = useState<{ text: string; retry: () => void } | null>(null);
+  const launched = useRef(false);
+  const relaunching = useRef(false);
+
+  const applySession = useCallback((info: SessionInfo) => {
+    if (info.role === null) {
+      setPhase('login');
+    } else if (info.role === 'teacher') {
+      setRole('teacher');
+      setTeacher(info.teacher || null);
+      if (info.classCode) {
+        setClassCode(info.classCode);
+        if (info.className) setLmsName({ code: info.classCode, name: info.className });
+      }
+      setViewAsStudent(false);
+      setPhase('ready');
+    } else {
+      setRole('student');
+      setStudent(info.student);
+      setClassCode(info.student.classCode);
+      setSubmissions(info.submissions);
+      setPhase('ready');
+    }
   }, []);
 
-  /* ---- restore session ---- */
+  /** Sign in with the ticket the SDK holds (LMS link or staff Google login). False when there is none. */
+  const launchWithTicket = useCallback(async () => {
+    const ticketId = getTicketId();
+    if (!ticketId) return false;
+    try {
+      const fresh = !launched.current && openedFromLink();
+      launched.current = true;
+      const info = await api.loginTicket(ticketId, getEnv(), fresh, SIBLING_TICKETS);
+      setExercise({ key: info.exercise || '', fresh });
+      applySession(info);
+      setLaunchError('');
+    } catch (e) {
+      setLaunchError((e as Error).message);
+      setPhase('login');
+    }
+    return true;
+  }, [applySession]);
+
+  const toLogin = useCallback(() => {
+    setStudent(null);
+    setSubmissions([]);
+    // Launched from the LMS: the session ran out, sign in again with the same ticket.
+    if (getTicketId() && !relaunching.current) {
+      relaunching.current = true;
+      setPhase('loading');
+      void launchWithTicket().finally(() => { relaunching.current = false; });
+      return;
+    }
+    setPhase('login');
+  }, [launchWithTicket]);
+
+  /* ---- start: DOL platform ticket first, else restore the cookie session ---- */
   useEffect(() => {
     if (OFFLINE) return;
-    api.session().then((info) => {
-      if (info.role === null) {
-        setPhase('login');
-      } else if (info.role === 'teacher') {
-        setRole('teacher');
-        setPhase('ready');
-      } else {
-        setRole('student');
-        setStudent(info.student);
-        setClassCode(info.student.classCode);
-        setSubmissions(info.submissions);
-        setPhase('ready');
-      }
-    }).catch(() => setPhase('login'));
-  }, []);
+    (async () => {
+      await dolReady();
+      if (await launchWithTicket()) return;
+      api.session().then(applySession).catch(() => setPhase('login'));
+    })();
+  }, [applySession, launchWithTicket]);
 
   /* ---- teacher: class list ---- */
   useEffect(() => {
-    if (OFFLINE || phase !== 'ready' || role !== 'teacher') return;
+    if (OFFLINE || LMS_PREVIEW || phase !== 'ready' || role !== 'teacher') return;
     api.classCodes().then((list) => {
       setClassCodes(list);
       let saved = '';
@@ -125,9 +197,9 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
     }).catch((e) => (e instanceof ApiError && e.status === 401 ? toLogin() : undefined));
   }, [phase, role, toLogin]);
 
-  /* ---- live data ---- */
+  /* ---- live data ---- (not in the LMS's preview frame: it shows no class, and the session cookie is not sent inside another site's frame) */
   useEffect(() => {
-    if (OFFLINE || phase !== 'ready' || !classCode) return;
+    if (OFFLINE || LMS_PREVIEW || phase !== 'ready' || !classCode) return;
     let alive = true;
     const refreshControl = () => api.control(classCode).then((c) => alive && setControlState(c)).catch((e) => {
       if (e instanceof ApiError && e.status === 401) toLogin();
@@ -161,6 +233,44 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
   const demoIndex = useMemo(() => indexSubmissions(demoSubs), [demoSubs]);
   const demo = role === 'teacher';
   const view: Role = role === 'teacher' && !viewAsStudent ? 'teacher' : 'student';
+  const redo = role === 'student' && Boolean(student?.redo);
+  // The after-class attempt does not follow the class: nothing locked or paused, answers shown once handed in.
+  const redoControl = useMemo<ControlState>(() => ({ ...emptyControl(''), revealed: student ? Object.fromEntries(lesson.steps.map((s) => [s.key, redoHandedIn(student, s.key)])) : {} }), [lesson, student]);
+  const exerciseKey = exercise.key || (redo && student?.exercises?.[student.exercises.length - 1]) || '';
+
+  const startExercise = async (stepKey: string) => {
+    if (role !== 'teacher' || liveBusy) return;
+    setLiveBusy('start');
+    setLiveNotice(null);
+    const retry = () => void startExercise(stepKey);
+    try {
+      const res = await api.startExercise(classCode, stepKey);
+      setControlState(res.control);
+      if (res.notice) setLiveNotice({ text: res.notice, retry });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) toLogin();
+      setLiveNotice({ text: (e as Error).message, retry });
+    } finally { setLiveBusy(''); }
+  };
+  const endClass = async () => {
+    if (role !== 'teacher' || liveBusy) return;
+    setLiveBusy('end');
+    setLiveNotice(null);
+    const retry = () => void endClass();
+    try {
+      const { control: next, failed, closed } = await api.endClass(classCode);
+      setControlState(next);
+      const problems = [
+        failed.length ? `Chưa gửi được điểm của ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` và ${failed.length - 3} bạn khác` : ''}.` : '',
+        closed ? '' : 'Chưa đóng được bài trên superLMS.',
+      ].filter(Boolean);
+      if (problems.length) setLiveNotice({ text: `Lớp đã kết thúc. ${problems.join(' ')}`, retry });
+      else showToast('Đã kết thúc lớp, điểm đã gửi về LMS');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) toLogin();
+      setLiveNotice({ text: (e as Error).message, retry });
+    } finally { setLiveBusy(''); }
+  };
 
   const value: ClassroomValue = {
     lesson,
@@ -172,10 +282,32 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
     view,
     demo,
     student,
+    teacher,
+    launchError,
     classCode,
+    className: (role === 'student' ? student?.className : lmsName?.code === classCode ? lmsName.name : '') || classCode,
+    lmsClass: isLmsClass(classCode),
+    redo,
+    exercise: exerciseKey,
+    exerciseFresh: exercise.fresh,
+    startExercise,
+    endClass,
+    liveBusy,
+    liveNotice,
+    dismissLiveNotice: () => setLiveNotice(null),
+    submitRedo: async () => {
+      try {
+        setStudent((await api.submitRedo(exerciseKey)).student);
+        return null;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) toLogin();
+        return (e as Error).message;
+      }
+    },
     classCodes,
     selectClass: (code) => {
       setClassCode(code);
+      setLiveNotice(null);
       setStudents([]);
       setSubmissions([]);
       try { localStorage.setItem(LS_CLASS, code); } catch { /* ignore */ }
@@ -196,7 +328,7 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
     students,
     submissions,
     index,
-    control,
+    control: redo ? redoControl : control,
     loginStudent: async (name, code) => {
       try {
         const res = await api.loginStudent(name, code);
@@ -212,6 +344,7 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
       try {
         await api.loginTeacher(password);
         setRole('teacher');
+        setTeacher(null);
         setViewAsStudent(false);
         setPhase('ready');
         return null;
@@ -220,10 +353,14 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
     logout: () => {
       if (OFFLINE) return;
       void api.logout(role).catch(() => undefined);
+      if (role === 'teacher') staffLogout();
       setViewAsStudent(false);
       setDemoSubs([]);
       setClassCode('');
-      toLogin();
+      setTeacher(null);
+      setStudent(null);
+      setSubmissions([]);
+      setPhase('login');
     },
     setControl: async (patch) => {
       if (role !== 'teacher' || !classCode) return;
@@ -278,7 +415,7 @@ export const ClassroomProvider: React.FC<{ lesson: LessonMeta; children: React.R
         return { ok: true, submission: sub };
       }
       if (!student) return { ok: false, error: 'Bạn cần đăng nhập lại.' };
-      if (control.paused) return { ok: false, error: 'Giáo viên đang tạm khóa nộp bài. Bài làm của bạn vẫn được giữ.' };
+      if (control.paused && !redo) return { ok: false, error: 'Giáo viên đang tạm khóa nộp bài. Bài làm của bạn vẫn được giữ.' };
       try {
         const saved = await api.submit(submissionIdFor(student.id, stepKey, partId), stepKey, partId, attempt);
         setSubmissions((list) => [...list.filter((s) => s.id !== saved.id), saved]);

@@ -1,16 +1,20 @@
 /* "Mã QR vào lớp" (phím Q): full-screen code for the projector.
-   Students scan → login page with the class code filled in (…/?code=DOL-2026). */
+   Students scan → login page with the class code filled in (…/?code=DOL-2026).
+   Class opened from the LMS → superLMS, where they press "Làm bài": only that way their score reaches the LMS. */
 import QRCode from 'qrcode';
 import React, { useEffect, useState } from 'react';
 import { useClassroom } from '../ClassroomProvider';
+import { getEnv } from '../dolGame';
 import { Icon } from '../ui';
 
 export const joinLink = (classCode: string) => `${window.location.origin}${window.location.pathname}?code=${encodeURIComponent(classCode)}`;
 
+const LMS_STUDENT_URL = { int: 'https://superlms-int.dolenglish.vn/live', prod: 'https://superlms.dolenglish.vn/my-classes' };
+
 export const ClassQR: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const room = useClassroom();
   const code = room.classCode;
-  const link = code ? joinLink(code) : '';
+  const link = room.lmsClass ? LMS_STUDENT_URL[getEnv()] : code ? joinLink(code) : '';
   const [svg, setSvg] = useState('');
   useEffect(() => {
     if (!link) { setSvg(''); return; }
@@ -33,12 +37,19 @@ export const ClassQR: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
         <div className="qrside">
           <div className="tl" style={{ color: '#d63a43' }}>Quét để vào lớp</div>
-          <div className="qrlabel">Mã lớp</div>
-          <div className="qrcode-big">{code || '—'}</div>
+          {room.lmsClass ? <div className="qrlabel">{room.className}</div> : <>
+            <div className="qrlabel">Mã lớp</div>
+            <div className="qrcode-big">{code || '—'}</div>
+          </>}
           <ol className="qrsteps">
             <li>Mở camera điện thoại và quét mã</li>
-            <li>Nhập <b>họ và tên</b> — mã lớp đã được điền sẵn</li>
-            <li>Bấm <b>Vào bài học</b></li>
+            {room.lmsClass ? <>
+              <li>Đăng nhập superLMS</li>
+              <li>Bấm <b>Làm bài</b> ở buổi học đang diễn ra</li>
+            </> : <>
+              <li>Nhập <b>họ và tên</b> — mã lớp đã được điền sẵn</li>
+              <li>Bấm <b>Vào bài học</b></li>
+            </>}
           </ol>
           <div className="qrlink">{link || 'Tạo hoặc chọn lớp trong ⚙ Cài đặt'}</div>
           <div className="qrjoined"><Icon name="users" size={18} /><b>{room.students.length}</b> học sinh đã vào lớp</div>

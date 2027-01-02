@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useClassroom } from '../ClassroomProvider';
 import { SHARE_VIEW } from '../shell/shareSync';
+import { LMS_PREVIEW } from '../dolGame';
 import type { Submission } from '../types';
 
 const HIDE_KEY = 'dol-share-hide-names';
@@ -47,8 +48,8 @@ export const WorkPicker: React.FC<{ stepKey: string }> = ({ stepKey }) => {
     return () => { document.removeEventListener('pointerdown', off, true); window.removeEventListener('keydown', esc, true); };
   }, [open]);
 
-  // Students and "Xem như học sinh": the usual preview tag. Share window: who the work belongs to, nothing to click.
-  if (room.role !== 'teacher' || room.viewAsStudent) return <span className="tag w6-demotag demotag">Xem thử · không lưu</span>;
+  // Students, "Xem như học sinh" and the LMS preview frame (no class there): the usual preview tag. Share window: who the work belongs to, nothing to click.
+  if (room.role !== 'teacher' || room.viewAsStudent || LMS_PREVIEW) return <span className="tag w6-demotag demotag">Xem thử · không lưu</span>;
   if (SHARE_VIEW) return shown ? <span className="wp-label">Bài của: {shown.hide ? 'một bạn trong lớp' : shown.name}</span> : null;
 
   const pick = (r: Row | null) => {

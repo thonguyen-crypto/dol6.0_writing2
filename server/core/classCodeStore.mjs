@@ -41,23 +41,32 @@ export function createClassCodeStore({ filePath, defaultCodes = [] }) {
     return normalizedDefaults;
   }
 
+  // One operation at a time: a whole class signing in at once must not overwrite each other's file.
+  /** @type {Promise<unknown>} */
+  let queue = Promise.resolve();
+  /** @template T @param {() => Promise<T>} operation @returns {Promise<T>} */
+  const inTurn = (operation) => {
+    const run = queue.then(operation);
+    queue = run.catch(() => undefined);
+    return run;
+  };
+
   return {
-    list,
-    async has(code) {
-      return (await list()).includes(normalize(code));
-    },
-    async add(code) {
+    list: () => inTurn(list),
+    has: (code) => inTurn(async () => (await list()).includes(normalize(code))),
+    add: (code) => inTurn(async () => {
       const normalizedCode = normalize(code);
       if (!normalizedCode) throw new Error('Class code is required');
       const codes = await list();
-      const nextCodes = codes.includes(normalizedCode) ? codes : [...codes, normalizedCode];
+      if (codes.includes(normalizedCode)) return codes;
+      const nextCodes = [...codes, normalizedCode];
       await write(nextCodes);
       return nextCodes;
-    },
-    async remove(code) {
+    }),
+    remove: (code) => inTurn(async () => {
       const nextCodes = (await list()).filter((item) => item !== normalize(code));
       await write(nextCodes);
       return nextCodes;
-    },
+    }),
   };
 }

@@ -69,10 +69,32 @@ function offlineBrand(): Plugin {
   };
 }
 
+/* Teacher notes in meta.ts hold the answers. Students download the same scripts, so the online build leaves every
+   `notes: [...]` out; the teacher's screen gets them from GET /api/lesson-notes. The offline copy keeps them. */
+function teacherNotesOnServer(): Plugin {
+  return {
+    name: 'dol-teacher-notes-on-server',
+    enforce: 'post',
+    transform(code, id) {
+      if (!/\/src\/lessons\/[^/]+\/meta\.ts$/.test(id.split('?')[0])) return null;
+      const cuts: [number, number][] = [];
+      const walk = (node: any) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (node.type === 'Property' && node.key?.name === 'notes') { cuts.push([node.value.start, node.value.end]); return; }
+        Object.values(node).forEach(walk);
+      };
+      walk(this.parse(code));
+      const out = cuts.reverse().reduce((text, [from, to]) => `${text.slice(0, from)}[]${text.slice(to)}`, code);
+      return { code: out, map: null };
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const offline = mode === 'offline';
   return {
-    plugins: [react(), tailwindcss(), ...(offline ? [offlineAssets(), offlineBrand(), viteSingleFile()] : [])],
+    plugins: [react(), tailwindcss(), ...(offline ? [offlineAssets(), offlineBrand(), viteSingleFile()] : [teacherNotesOnServer()])],
     resolve: { alias: { '@': path.join(root, 'src') } },
     server: { hmr: process.env.DISABLE_HMR !== 'true' },
     ...(offline ? { base: './', publicDir: false as const, build: { outDir: 'dist/offline', emptyOutDir: true } } : {}),

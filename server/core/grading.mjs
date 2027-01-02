@@ -14,7 +14,7 @@ import { generateGradingText, hasGradingKey } from './openaiGrading.mjs';
 
 const clip = (value, max) => String(value ?? '').slice(0, max);
 export const CRITERIA = ['meaning', 'vocabulary', 'grammar'];
-const LABEL = { meaning: 'Ý nghĩa', vocabulary: 'Từ vựng', grammar: 'Ngữ pháp' };
+export const LABEL = { meaning: 'Ý nghĩa', vocabulary: 'Từ vựng', grammar: 'Ngữ pháp' };
 
 export function validateGradeRequest(body, rubrics) {
   const rubric = rubrics[body?.rubricId];

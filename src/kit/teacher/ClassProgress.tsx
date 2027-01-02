@@ -109,9 +109,9 @@ export const ClassProgress: React.FC<{
               <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}><Icon name="notes" size={16} style={{ color: '#6d3fd9' }} />Điều hướng lớp học</div>
-                  <div style={{ fontSize: 12.5, color: '#6b6d82', marginTop: 4, lineHeight: 1.4 }}>Bấm một stage để lọc tiến độ; dùng nút Mời để điều hướng học sinh.</div>
+                  <div style={{ fontSize: 12.5, color: '#6b6d82', marginTop: 4, lineHeight: 1.4 }}>Bấm một stage để lọc tiến độ{room.lmsClass ? '.' : '; dùng nút Mời để điều hướng học sinh.'}</div>
                 </div>
-                <span className="cp-lop">LỚP<br />{classCode}</span>
+                {!room.lmsClass && <span className="cp-lop">LỚP<br />{classCode}</span>}
               </div>
               <button className={`cp-overview${!stage ? ' on' : ''}`} onClick={() => pickStage(null)}>
                 <Icon name="grid" size={16} /><span style={{ flex: 1, textAlign: 'left' }}>Tổng quan tất cả stage</span>{!stage && <span className="cp-pill light">ĐANG XEM</span>}
@@ -131,7 +131,7 @@ export const ClassProgress: React.FC<{
                           <span style={{ color: '#8b8da1', fontSize: 12, fontWeight: 800, width: 28 }}>{codes[p.key]}</span>
                           <span style={{ flex: 1, lineHeight: 1.35 }}>{p.name}</span>
                           {act === p.key && <span className="cp-pill">XEM</span>}
-                          <button className="cp-moi" onClick={(e) => { e.stopPropagation(); void invite(p); }}><Icon name="send" size={12} stroke={2.4} />Mời</button>
+                          {!room.lmsClass && <button className="cp-moi" onClick={(e) => { e.stopPropagation(); void invite(p); }}><Icon name="send" size={12} stroke={2.4} />Mời</button>}
                         </div>
                       ))}
                     </div>
@@ -168,7 +168,7 @@ export const ClassProgress: React.FC<{
             <div className="cp-card" style={{ padding: '22px 24px', display: 'flex', alignItems: 'center', gap: 20 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <span style={{ fontSize: 21, fontWeight: 600 }}>Lớp: <span style={{ color: '#d63a43' }}>{classCode}</span></span>
+                  <span style={{ fontSize: 21, fontWeight: 600 }}>Lớp: <span style={{ color: '#d63a43' }}>{room.className}</span></span>
                   <span className="cp-tag" style={{ background: '#e8f4ea', color: '#23703a', border: '1px solid #c8e6cf' }}><span className="cp-dot" style={{ width: 6, height: 6, background: '#2e9e46' }} />Live Updates</span>
                 </div>
                 <div style={{ fontSize: 13, color: '#6b6d82', marginTop: 4 }}>Sĩ số: <b style={{ color: '#3b3d54' }}>{students.length} học sinh</b> đang hoạt động. Tự động cập nhật khi học sinh nộp bài.</div>
@@ -233,8 +233,8 @@ export const ClassProgress: React.FC<{
 
             {shown.length === 0 && (
               <div className="cp-card" style={{ padding: 44, textAlign: 'center' }}>
-                <div style={{ fontSize: 16, fontWeight: 800 }}>{students.length ? 'Không tìm thấy học sinh' : `Chưa có học sinh trong lớp ${classCode}`}</div>
-                <div style={{ fontSize: 13, color: '#6b6d82', marginTop: 4 }}>{students.length ? 'Thử tên khác.' : <>Học sinh sẽ xuất hiện ngay khi đăng nhập bằng mã lớp <b style={{ color: '#d63a43' }}>{classCode}</b>.</>}</div>
+                <div style={{ fontSize: 16, fontWeight: 800 }}>{students.length ? 'Không tìm thấy học sinh' : `Chưa có học sinh trong lớp ${room.className}`}</div>
+                <div style={{ fontSize: 13, color: '#6b6d82', marginTop: 4 }}>{students.length ? 'Thử tên khác.' : room.lmsClass ? 'Học viên sẽ xuất hiện khi bấm Làm bài trên superLMS.' : <>Học sinh sẽ xuất hiện ngay khi đăng nhập bằng mã lớp <b style={{ color: '#d63a43' }}>{classCode}</b>.</>}</div>
               </div>
             )}
 

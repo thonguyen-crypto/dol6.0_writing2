@@ -673,3 +673,28 @@ details.dsum[open]>summary::before{transform:rotate(90deg)}
 .dcwp{position:absolute;right:14px;bottom:8px;z-index:5;display:flex}
 .dcwp .wp{margin-left:0}
 .phone .dcwp{position:static;align-self:flex-end;margin-top:10px}
+
+/* ---- class opened from the LMS: start / end, notices, after-class attempt ---- */
+.gvpill.class-pill{display:block;max-width:280px;line-height:32px}
+.live-on{flex:1;display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border-radius:12px;background:#e8f4ea;color:#23703a;font-size:13.5px;font-weight:800;white-space:nowrap;animation:fadeIn .25s both}
+.live-on .dot{width:8px;height:8px;border-radius:50%;background:#2e9e46;flex:none;animation:pulseA 1.6s infinite}
+.live-notice{position:absolute;left:50%;top:76px;transform:translateX(-50%);z-index:80;width:max-content;max-width:760px;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-radius:14px;background:#fff6e0;border:1px solid #f0d49b;color:#7a5106;font-size:14px;font-weight:700;line-height:1.45;box-shadow:0 18px 40px -18px rgba(40,42,60,.45);animation:fadeIn .25s both}
+.live-notice .btn{flex:none}
+.live-scrim{position:absolute;inset:0;z-index:84;background:rgba(40,42,60,.32);display:flex;align-items:center;justify-content:center;animation:fadeIn .2s both}
+.live-dialog{width:440px;padding:24px;border-radius:20px;animation:zoomIn .25s both}
+.live-dialog>b{font-size:22px;font-weight:800;color:#3b3d54}
+.live-dialog>p{margin:8px 0 20px;font-size:15px;line-height:1.5;color:#4b4d63}
+.live-dialog>div{display:flex;justify-content:flex-end;gap:10px}
+.redo-bar{display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:700;color:#3b3d54;white-space:nowrap}
+.redo-bar.sent{color:#23703a}
+.redo-bar.ph{flex:none;margin:8px 12px 0;padding:6px 6px 6px 12px;min-height:44px;border-radius:12px;background:#f2f1f6;white-space:normal}
+.redo-bar.ph.sent{background:#e8f4ea}
+.redo-bar.ph span{flex:1;min-width:0}
+
+/* page buttons of the LMS preview frame (LessonPreview) */
+.preview-nav { position: fixed; z-index: 5; right: 14px; bottom: 12px; display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid #e3e7ed; border-radius: 12px; background: #fff; box-shadow: 0 6px 18px -8px rgba(16, 24, 40, .35); font: 600 14px/1 system-ui, sans-serif; color: #2b3138; }
+.preview-nav span { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+.preview-nav button { width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; transition: background .15s; }
+.preview-nav button:hover:not(:disabled) { background: #f1f3f6; }
+.preview-nav button:focus-visible { outline: 2px solid #2b3138; outline-offset: 1px; }
+.preview-nav button:disabled { color: #b8c0c9; cursor: default; }

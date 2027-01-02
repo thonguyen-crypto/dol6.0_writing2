@@ -4,6 +4,7 @@ import { useClassroom } from '../ClassroomProvider';
 import { rowView, STATUS_META, latestAttempt } from '../tracking/tracking';
 import type { StepMeta } from '../types';
 import { Icon, initials, StatusTag } from '../ui';
+import { LiveCard } from './LiveClass';
 
 export interface TeacherTools {
   boardStageOn: boolean;
@@ -14,7 +15,7 @@ export interface TeacherTools {
   onOpenStudent: (studentId: string, stepKey: string | null) => void;
 }
 
-export const TeacherPanel: React.FC<{ step: StepMeta; stepIndex: number; build: number; builds: number; pollPart: string; setPollPart: (p: string) => void; tools: TeacherTools }> = ({ step, stepIndex, build, builds, pollPart, setPollPart, tools }) => {
+export const TeacherPanel: React.FC<{ step: StepMeta; stepIndex: number; build: number; builds: number; pollPart: string; setPollPart: (p: string) => void; tools: TeacherTools; onEndClass: () => void }> = ({ step, stepIndex, build, builds, pollPart, setPollPart, tools, onEndClass }) => {
   const room = useClassroom();
   const { students, index, control } = room;
   const N = students.length;
@@ -35,7 +36,7 @@ export const TeacherPanel: React.FC<{ step: StepMeta; stepIndex: number; build: 
     room.showToast(g === null ? 'Đã tắt khóa bước: học sinh đi tự do' : `Học sinh mở tới: ${allSteps[g].short || allSteps[g].name}`);
   };
   // Students who finished the gate step and are waiting there.
-  const waiting = gateStep && gateStep.tracking ? students.filter((s) => s.stepKey === gateStep.key && rowView(index, gateStep, s).status !== 'none').length : 0;
+  const waiting = !room.lmsClass && gateStep && gateStep.tracking ? students.filter((s) => s.stepKey === gateStep.key && rowView(index, gateStep, s).status !== 'none').length : 0;
   const attention = rows.filter((r) => r.status === 'review' || r.status === 'weak' || r.status === 'partial')
     .sort((a, b) => ['review', 'weak', 'partial'].indexOf(a.status) - ['review', 'weak', 'partial'].indexOf(b.status));
 
@@ -52,6 +53,7 @@ export const TeacherPanel: React.FC<{ step: StepMeta; stepIndex: number; build: 
 
   return (
     <div className="tpanel" style={{ position: 'absolute', left: 1042, top: 82, width: 374, height: 802, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12, zIndex: 6, paddingBottom: 4 }}>
+      {room.lmsClass && <LiveCard step={step} onEnd={onEndClass} />}
       <div className="tcard">
         <div className="tl">{step.kind === 'cover' ? 'Mở đầu' : `Chặng ${step.stage} · Bước ${stepIndex}/${room.lesson.steps.length - 1}`}{room.codes[step.key] ? ` · trang ${room.codes[step.key]}` : ''}</div>
         <div style={{ fontSize: 19, fontWeight: 800, color: '#3b3d54', margin: '4px 0 10px' }}>{step.name}</div>
@@ -82,7 +84,7 @@ export const TeacherPanel: React.FC<{ step: StepMeta; stepIndex: number; build: 
             )}
           </>
         )}
-        {gate !== null ? (
+        {room.lmsClass ? null : gate !== null ? (
           <div className="pacerow"><Icon name="lock" size={15} /><b>HS mở tới: {gateName}</b>{here > gate && <button type="button" className="btn btn-sm btn-soft" style={{ height: 28 }} onClick={() => setGate(here)}>Mở tới đây</button>}</div>
         ) : <div className="pacerow free"><b>Nhịp lớp: Tự do</b></div>}
       </div>
@@ -112,14 +114,14 @@ export const TeacherPanel: React.FC<{ step: StepMeta; stepIndex: number; build: 
         <div className="tl" style={{ marginBottom: 8 }}>Công cụ bước này</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
           <button className="tool" disabled={!N} onClick={tools.onPickName}><Icon name="shuffle" />Gọi tên ngẫu nhiên</button>
-          <button className="tool" onClick={() => { void room.setControl({ invite: step.key }); room.showToast(`Đã mời lớp ${room.classCode} tới “${step.name}”`); }}><Icon name="send" />Mời lớp tới đây</button>
+          {!room.lmsClass && <button className="tool" onClick={() => { void room.setControl({ invite: step.key }); room.showToast(`Đã mời lớp ${room.classCode} tới “${step.name}”`); }}><Icon name="send" />Mời lớp tới đây</button>}
           <button className={`tool${control.paused ? ' on' : ''}`} onClick={() => { void room.setControl({ paused: !control.paused }); room.showToast(control.paused ? 'Đã mở khóa, học sinh làm tiếp' : 'Đã tạm khóa: học sinh nghe giảng'); }}><Icon name="pause" />{control.paused ? 'Mở khóa lớp' : 'Tạm khóa'}</button>
           <button className={`tool${tools.boardStageOn ? ' on' : ''}`} disabled={step.stage === 0} onClick={tools.onToggleStageBoard}><Icon name="chart" />Tiến độ stage</button>
-          <button className={`tool lockt${gate !== null ? ' on' : ''}${paceOpen ? ' open' : ''}`} aria-expanded={paceOpen} onClick={() => setPaceOpen(!paceOpen)}><Icon name="lock" /><span><span>Khóa bước</span><span className="lsub">{gate !== null ? `Đang bật · tới ${gateName}` : 'Đang tắt · Tự do'}</span></span></button>
+          {!room.lmsClass && <button className={`tool lockt${gate !== null ? ' on' : ''}${paceOpen ? ' open' : ''}`} aria-expanded={paceOpen} onClick={() => setPaceOpen(!paceOpen)}><Icon name="lock" /><span><span>Khóa bước</span><span className="lsub">{gate !== null ? `Đang bật · tới ${gateName}` : 'Đang tắt · Tự do'}</span></span></button>}
           <button className={`tool${tools.mirrorOn ? ' on' : ''}`} style={{ color: '#5631b8' }} disabled={step.kind === 'cover' || step.kind === 'divider'} onClick={tools.onMirror}><Icon name="mirror" size={19} stroke={1.9} />Hỏi gương thần</button>
           {step.tracking && <button className={`tool${revealed ? ' on' : ''}`} style={{ gridColumn: '1 / -1' }} onClick={() => { void room.setControl({ reveal: { stepKey: step.key, on: !revealed } }); room.showToast(revealed ? 'Đã ẩn đáp án' : 'Đã mở đáp án cho cả lớp'); }}><Icon name={revealed ? 'eye' : 'check'} />{revealed ? 'Ẩn đáp án' : 'Mở đáp án'}</button>}
         </div>
-        {paceOpen && (
+        {paceOpen && !room.lmsClass && (
           <div className="pace" role="group" aria-label="Khóa bước">
             <div className="paceh"><span>Khóa bước</span><label><input type="checkbox" checked={gate !== null} onChange={(e) => setGate(e.target.checked ? Math.max(0, here) : null)} /> Bật</label></div>
             {gate !== null ? (
